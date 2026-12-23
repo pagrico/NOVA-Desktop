@@ -18,7 +18,7 @@ static class WindowTracker
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT v);
     [DllImport("user32.dll")] static extern nint GetWindow(nint h, uint cmd);
 
-    static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase);
 
     public static List<RunningApp> Snapshot()
     {

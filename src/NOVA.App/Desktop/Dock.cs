@@ -258,7 +258,7 @@ public sealed class DockWindow : Window
         s.Path.StartsWith("nova:") || s.Path.StartsWith("shell:") ? null : Make.Item("Mostrar en NOVA Files", () => App.OpenFiles(s.Path), "\uE8DA"), new Separator(),
         s.Pinned is null ? Make.Item("Mantener en el dock", () => App.PinToDock(s.Path, s.Name), "\uE718") : Make.Item("Quitar del dock", () => { S.Items.Remove(s.Pinned); Changed(); }, "\uE77A"),
         s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); }, "\uE711") : null,
-        s.App is not null ? Make.Item("Finalizar tarea…", () => Tasks.End(s.App), "\uE74D") : null, new Separator(),
+        s.App is not null ? Make.Item("Finalizar tarea", () => Tasks.End(s.App), "\uE74D") : null, new Separator(),
         Make.Item("Ajustes del dock…", () => App.ShowSettings("Dock"), "\uE713"));
 
     void OnDrop(object sender, DragEventArgs e)
@@ -290,8 +290,7 @@ public sealed class DockWindow : Window
         trigger.Width = Horizontal ? double.NaN : 3; trigger.Height = Horizontal ? 3 : double.NaN;
 
         var h = new WindowInteropHelper(this).Handle;
-        // Primero se lleva al monitor de destino: así Windows da el DPI correcto antes de calcular píxeles.
-        Native.SetWindowPos(h, 0, area.Left + 10, area.Top + 10, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        Native.MoveToMonitor(h, area);
         double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         int w = (int)Math.Min(area.Width, (Horizontal ? along : across) * dpi), t = (int)Math.Min(area.Height, (Horizontal ? across : along) * dpi);
         int x = S.Edge switch { DockEdge.Left => area.Left, DockEdge.Right => area.Right - w, _ => area.Left + (area.Width - w) / 2 }, y = S.Edge switch { DockEdge.Top => area.Top, DockEdge.Bottom => area.Bottom - t, _ => area.Top + (area.Height - t) / 2 };

@@ -33,6 +33,13 @@ interface IPolicyConfig { void A(); void B(); void C(); void D(); void E(); void
 
 public sealed record AudioDevice(string Id, string Name, bool IsDefault);
 
+/// <summary>Aplica un porcentaje fuera del hilo de la interfaz. Al arrastrar un deslizador solo cuenta el último valor.</summary>
+sealed class Latest(Action<int> apply)
+{
+    readonly Lock gate = new(); int wanted = -1;
+    public void Set(int percent) { Interlocked.Exchange(ref wanted, percent); _ = Task.Run(() => { lock (gate) { int v = Interlocked.Exchange(ref wanted, -1); if (v >= 0) try { apply(v); } catch (COMException ex) { Core.Log.Error("Deslizador", ex); } } }); }
+}
+
 /// <summary>Volumen general, salida predeterminada y volumen por aplicación.</summary>
 static class Audio
 {
@@ -91,7 +98,7 @@ static class Brightness
     [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitor(nint h);
 
     static readonly Lock Bus = new(); // los monitores contestan despacio y de uno en uno
-    static int wanted = -1;
+    static readonly Latest Wanted = new(v => Each(v));
 
     static int? Each(int? set)
     {
@@ -111,6 +118,5 @@ static class Brightness
 
     /// <returns>null si ningún monitor admite el ajuste.</returns>
     public static Task<int?> GetAsync() => Task.Run(() => Each(null));
-    /// <summary>Al arrastrar el deslizador solo cuenta el último valor.</summary>
-    public static void Set(int percent) { if (Interlocked.Exchange(ref wanted, percent) < 0) _ = Task.Run(() => { for (int v; (v = Interlocked.Exchange(ref wanted, -1)) >= 0;) Each(v); }); }
+    public static void Set(int percent) => Wanted.Set(percent);
 }

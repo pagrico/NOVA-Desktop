@@ -23,7 +23,7 @@ static class Tasks
         return list;
     }
 
-    /// <summary>Pregunta y termina la aplicación con todos sus procesos.</summary>
+    /// <summary>Termina la aplicación con todos sus procesos, sin preguntar: así lo quiere el usuario.</summary>
     public static void End(RunningApp app)
     {
         // Terminar el Explorador apagaría el escritorio entero: solo se cierran sus ventanas.
@@ -43,7 +43,6 @@ static class Tasks
     public static bool End(string name, string exe)
     {
         if (IsShell(exe) || string.Equals(exe, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return false;
-        if (!Dialogs.Confirm(null, $"Finalizar {name}", "Se cerrará de golpe y se perderá lo que no hayas guardado.", "Finalizar tarea")) return false;
         try { foreach (var p in Running(exe)) using (p) if (!p.HasExited) p.Kill(); Log.Info($"Finalizada {Path.GetFileName(exe)}"); return true; }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { Log.Error("Finalizar tarea", ex); Dialogs.Error(null, "No se pudo finalizar", $"{name} se ejecuta con más permisos que NOVA. Puedes finalizarla desde el Administrador de tareas."); return false; }
     }
@@ -56,14 +55,16 @@ static class Tasks
         using var root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings");
         var list = new List<BackgroundApp>(); if (root is null) return list;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var all = Process.GetProcesses(); var byName = all.ToLookup(p => p.ProcessName, StringComparer.OrdinalIgnoreCase); // una sola lectura: pedirla por cada icono tarda diez veces más
         foreach (var id in root.GetSubKeyNames())
         {
             using var key = root.OpenSubKey(id);
             if (key?.GetValue("ExecutablePath") is not string raw || Resolve(raw) is not { } exe || !seen.Add(exe) || exe.StartsWith(Windows, StringComparison.OrdinalIgnoreCase) || exe.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) continue;
             long memory = 0; string? launch = null;
-            foreach (var p in Running(exe)) using (p) { launch ??= WindowTracker.LaunchOf((uint)p.Id, exe); try { memory += p.WorkingSet64; } catch (InvalidOperationException) { } }
+            foreach (var p in byName[Path.GetFileNameWithoutExtension(exe)].Where(p => string.Equals(Native.ProcessPath((uint)p.Id), exe, StringComparison.OrdinalIgnoreCase))) { launch ??= WindowTracker.LaunchOf((uint)p.Id, exe); try { memory += p.WorkingSet64; } catch (InvalidOperationException) { } }
             if (launch is not null) list.Add(new(WindowTracker.NameOf(launch), launch, exe, memory));
         }
+        foreach (var p in all) p.Dispose();
         return [.. list.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 

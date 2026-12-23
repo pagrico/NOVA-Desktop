@@ -63,14 +63,13 @@ public sealed class QuickWindow : Window
         _ = Index.RefreshAsync(); if (menu) home.Refresh();
         box.Text = text; box.CaretIndex = text.Length;
         var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
-        Show();
-        var h = new WindowInteropHelper(this).Handle; double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        // Primero al monitor de destino, para que el alto en píxeles use su escala.
-        Native.SetWindowPos(h, 0, screen.Left + 10, screen.Top + 10, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER);
-        ShowBody(); UpdateLayout(); dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var h = new WindowInteropHelper(this).EnsureHandle(); Native.Cloak(h, true); Show();
+        Native.MoveToMonitor(h, screen);
+        ShowBody(); UpdateLayout(); double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         double space = App.Settings.Look.Dock is { Enabled: true, Edge: DockEdge.Bottom } d ? d.IconSize + 34 + d.Margin : 12;
         int top = menu ? Math.Max(screen.Top, screen.Bottom - (int)((ActualHeight - 24 + space) * dpi)) : screen.Top + screen.Height / 6;
         Native.SetWindowPos(h, 0, screen.Left + (int)((screen.Width - Width * dpi) / 2), top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER);
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => Native.Cloak(h, false));
         WinKey.BringToFront(h); box.Focus();
         _ = UpdateAsync();
         if (!App.Settings.Animations) return;

@@ -52,7 +52,7 @@ public partial class App : Application
             ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper);
             OpenArgument(Arguments.FirstOrDefault() ?? "");
         }
-        Later(4, () => { _ = Quick.Index.RefreshAsync(); _ = Updates.CheckQuietlyAsync(); });
+        Later(4, () => { (center ??= new()).Refresh(); _ = Quick.Index.RefreshAsync(); _ = Updates.CheckQuietlyAsync(); });
         var daily = new DispatcherTimer(TimeSpan.FromHours(24), DispatcherPriority.Background, (_, _) => _ = Updates.CheckQuietlyAsync(), Dispatcher); daily.Start();
     }
 

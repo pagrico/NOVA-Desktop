@@ -30,7 +30,8 @@ sealed class StartHome : DockPanel
     }
 
     Button Do(string glyph, string name, Action run) => Make.Icon(glyph, name, () => { hide(); run(); }, 16);
-    void Open(string path) { hide(); App.Settings.Usage[path] = App.Settings.Usage.GetValueOrDefault(path) + 1; App.SaveSettings(); Launch.Open(path); }
+    void Open(string path) { hide(); App.Settings.Usage[path] = App.Settings.Usage.GetValueOrDefault(path) + 1; App.SaveSettings(); Run(path); }
+    static void Run(string path) { if (Directory.Exists(path)) App.OpenFiles(path); else Launch.Open(path); }
     public void FocusFirst() => body.MoveFocus(new(FocusNavigationDirection.First));
 
     public void Refresh()
@@ -135,7 +136,7 @@ sealed class StartHome : DockPanel
         var pins = Pins(); var pin = pins.FirstOrDefault(p => p.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
         void Change(Action a) { a(); App.SaveSettings(); changed?.Invoke(); }
         return Make.Menu(
-            Make.Item("Abrir", () => { hide(); Launch.Open(path); }, "\uE8A7"),
+            Make.Item("Abrir", () => { hide(); Run(path); }, "\uE8A7"),
             Make.Item("Ejecutar como administrador", () => { hide(); Launch.Open(path, verb: "runas"); }, "\uE7EF"), new Separator(),
             pin is null ? Make.Item("Fijar en el menú", () => Change(() => pins.Add(new() { Path = path, Name = name })), "\uE718") : Make.Item("Quitar del menú", () => Change(() => pins.Remove(pin)), "\uE77A"),
             Make.Item("Mantener en el dock", () => App.PinToDock(path, name), "\uE75B"), new Separator(),

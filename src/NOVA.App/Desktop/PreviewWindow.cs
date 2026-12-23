@@ -44,7 +44,7 @@ sealed class PreviewWindow : Window
         SourceInitialized += (_, _) =>
         {
             var me = new WindowInteropHelper(this).Handle; Native.AddExStyle(me, Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE);
-            int round = 2; Native.DwmSetWindowAttribute(me, 33, ref round, 4);
+            Native.Cloak(me, true); int round = 2; Native.DwmSetWindowAttribute(me, 33, ref round, 4);
         };
         ContentRendered += (_, _) =>
         {
@@ -60,6 +60,7 @@ sealed class PreviewWindow : Window
                 var o = holes[i].TranslatePoint(new(), this); double k = Math.Min(W / s.w, H / s.h), w = s.w * k, h = s.h * k, left = (o.X + (W - w) / 2) * dpi, top = (o.Y + (H - h) / 2) * dpi;
                 DwmUpdateThumbnailProperties(id, new() { flags = 1 | 4 | 8, dest = new() { Left = (int)left, Top = (int)top, Right = (int)(left + w * dpi), Bottom = (int)(top + h * dpi) }, opacity = 255, visible = 1 });
             }
+            Native.Cloak(me, false);
         };
         leave.Tick += (_, _) => { if (!IsMouseOver && !overDock()) Close(); };
         leave.Start();

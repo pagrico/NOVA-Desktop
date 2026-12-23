@@ -40,6 +40,7 @@ public sealed class DockWindow : Window
     List<RunningApp> running = [];
     System.Drawing.Rectangle area, monitor;
     readonly StackPanel status = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly TextBlock bell = Make.Glyph("\uEA8F", 16), unread = Make.Text("", 12, bold: true).Res(TextBlock.ForegroundProperty, "Accent"); readonly StackPanel bellBox;
     readonly TextBlock clock = Make.Text("", 14, bold: true), date = Make.Text("", 11, dim: true);
     readonly DispatcherTimer hover = new() { Interval = TimeSpan.FromMilliseconds(420) };
     readonly HashSet<nint> attention = [];
@@ -69,10 +70,10 @@ public sealed class DockWindow : Window
         tick.Tick += (_, _) => OnTick();
         hover.Tick += (_, _) => { hover.Stop(); if (hovered is { } s) ShowPreview(s); };
         clock.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; status.Children.Add(clock); status.Children.Add(date);
-        App.Hub.Flashed += OnFlash;
+        bellBox = Make.Row(5, bell, unread); App.Hub.Flashed += OnFlash; Notices.UnreadChanged += UpdateBell;
         App.Hub.ForegroundChanged += OnTick;
         Theme.Changed += OnTheme;
-        Closed += (_, _) => { tick.Stop(); hover.Stop(); preview?.Close(); App.Hub.Flashed -= OnFlash; App.Hub.ForegroundChanged -= OnTick; Theme.Changed -= OnTheme; CompositionTarget.Rendering -= Frame; };
+        Closed += (_, _) => { tick.Stop(); hover.Stop(); preview?.Close(); App.Hub.Flashed -= OnFlash; Notices.UnreadChanged -= UpdateBell; App.Hub.ForegroundChanged -= OnTick; Theme.Changed -= OnTheme; CompositionTarget.Rendering -= Frame; };
         Loaded += (_, _) => { Rebuild(); tick.Start(); };
     }
 
@@ -102,7 +103,7 @@ public sealed class DockWindow : Window
             if (extra.Count > 0 && slots.Count > 0) strip.Children.Add(Separator(null));
             foreach (var r in extra) Add(r.Launch, r.Name, null, r);
         }
-        if (S.ShowStatus) { strip.Children.Add(Separator(null)); strip.Children.Add(StatusButton()); }
+        if (S.ShowStatus) { strip.Children.Add(Separator(null)); if (BellShown) strip.Children.Add(BellButton()); strip.Children.Add(StatusButton()); }
         OnTheme();
         Place();
     }
@@ -116,6 +117,14 @@ public sealed class DockWindow : Window
         b.ContextMenuOpening += (_, e) => e.Handled = true; b.ContextMenu = new();
         return b;
     }
+    static bool BellShown => App.Settings.Notices is { Enabled: true, Bell: true };
+    /// <summary>Campana con las notificaciones que aún no se han mirado.</summary>
+    Button BellButton()
+    {
+        UpdateBell(); (bellBox.Parent as Button)?.Content = null;
+        var b = Make.Button("Notificaciones", App.ToggleNotices, ""); b.Content = bellBox; b.Padding = new(8, 6, 8, 6); b.Focusable = false; b.VerticalAlignment = VerticalAlignment.Center; b.ContextMenu = Notices.Options(""); return b;
+    }
+    void UpdateBell() { unread.Text = Notices.Unread > 99 ? "99+" : $"{Notices.Unread}"; unread.Visibility = Notices.Unread == 0 ? Visibility.Collapsed : Visibility.Visible; bell.Res(TextBlock.ForegroundProperty, Notices.Unread == 0 ? "Text" : "Accent"); bellBox.ToolTip = Notices.Unread switch { 0 => "Notificaciones", 1 => "1 notificación nueva", var n => $"{n} notificaciones nuevas" }; }
     void UpdateClock()
     {
         var now = DateTime.Now; clock.Text = now.ToString("HH:mm"); clock.FontSize = Horizontal ? 14 : 12.5;
@@ -281,7 +290,7 @@ public sealed class DockWindow : Window
         var screen = S.Monitor < screens.Length ? screens[S.Monitor] : System.Windows.Forms.Screen.PrimaryScreen!;
         area = screen.WorkingArea; monitor = screen.Bounds;
         double size = S.IconSize, thick = size + 22, grow = size * (S.Magnify - 1), across = thick + S.Margin + grow + 44;
-        double along = (size + 10) * slots.Count + 80 + (S.ShowStatus ? 100 : 0) + grow * 4 + 40 * S.Items.Count(i => i.Separator);
+        double along = (size + 10) * slots.Count + 80 + (S.ShowStatus ? BellShown ? 160 : 100 : 0) + grow * 4 + 40 * S.Items.Count(i => i.Separator);
         plate.Padding = Horizontal ? new(8, 9, 8, 11) : new(11, 8, 9, 8);
         plate.HorizontalAlignment = S.Edge switch { DockEdge.Left => HorizontalAlignment.Left, DockEdge.Right => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
         plate.VerticalAlignment = S.Edge switch { DockEdge.Top => VerticalAlignment.Top, DockEdge.Bottom => VerticalAlignment.Bottom, _ => VerticalAlignment.Center };

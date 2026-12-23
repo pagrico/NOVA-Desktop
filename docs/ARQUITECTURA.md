@@ -22,7 +22,8 @@ La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: m�
 - **Personalizar un widget** (`CustomizeWindow`): los cambios se aplican con `WidgetWindow.Refresh()`, que no recrea el contenido si el widget define `Restyle`. Sin fondo, el marco sustituye en sus propios recursos `Text`, `Dim`, `Raised`… por tonos claros u oscuros según la luz del fondo de escritorio que tiene debajo (`Backdrop`, `Legibility`).
 - **Ventanas propias en el dock.** `NovaWindow.Opened` las registra: sin barra de Windows, una ventana minimizada solo puede volver desde ahí.
 - **La barra de Windows se oculta, no se elimina** (`Shell/Taskbar.cs`). Un segundo proceso de NOVA espera a que el principal termine y la devuelve aunque haya sido por un fallo. Sin dock no se oculta. Los avisos y los iconos junto al reloj siguen siendo de Windows: el centro de control los enseña un momento.
-- **La tecla Windows se escucha con un gancho de teclado** en un hilo propio (`Shell/WinKey.cs`). Solo actúa con la tecla sola y con Windows+A; no guarda ni registra lo que se teclea, y en Escritorio remoto deja pasar todo.
+- **La tecla Windows se escucha con un gancho de teclado** en un hilo propio (`Shell/WinKey.cs`). Solo actúa con la tecla sola, con Windows+A y, si NOVA muestra las notificaciones, con Windows+N; no guarda ni registra lo que se teclea, y en Escritorio remoto deja pasar todo.
+- **Las notificaciones son las de Windows** (`Shell/Toasts.cs`, `Desktop/Notices.cs`). NOVA las lee con la API pública y no guarda copias; borrar en su historial borra en Windows. Mientras sale un aviso, la ventana emergente de Windows se vuelve transparente, y se deja como estaba al cerrarse, al salir de NOVA, desde el vigilante si NOVA falla y al volver a arrancar. Al pulsar una tarjeta se pulsa la de Windows por accesibilidad, así se abre justo lo que anuncia. Las alarmas, las llamadas, los avisos con respuesta escrita y cualquier caso dudoso los enseña Windows.
 - **Cambiar la salida de audio usa `IPolicyConfig`**, una interfaz de Windows no documentada: no existe una pública. Si un día deja de funcionar, falla solo esa lista.
 - **Copiar, mover, borrar y renombrar con `IFileOperation`**, el mismo motor del Explorador: diálogos de conflicto, permisos y papelera conocidos. NOVA añade deshacer.
 - **Dos dependencias**: SharpCompress (leer comprimidos) y Velopack (instalar y actualizar).
@@ -51,6 +52,7 @@ En un equipo de 16 hilos y 32 GB con Windows 11, versión final:
 Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP como carpeta y su vista previa, galería, dos paneles, herramientas, dock, widgets, lanzador, ajustes, temas, espacios y su activación automática, bienvenida y restauración del escritorio original. También instalar, actualizar, rechazar un paquete alterado y desinstalar.
 
 ## Pendiente o limitado
+- Notificaciones: si Windows ya ha retirado el aviso, pulsarlo abre la aplicación y no el mensaje concreto; no hay forma pública de hacerlo. Las imágenes grandes y las barras de progreso no se enseñan, y el sonido lo pone Windows. Reconocer su ventana depende de detalles internos: si una versión de Windows los cambia, se verán las de Windows. Probado con avisos enviados desde un programa de prueba en Windows 11 (26300), con escala del 100 %.
 
 - Crear comprimidos con contraseña, y modificar 7Z o RAR (los ZIP sí se modifican).
 - Firma digital del instalador: requiere un certificado de pago.

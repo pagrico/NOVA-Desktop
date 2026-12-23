@@ -20,81 +20,28 @@ using Panel = System.Windows.Controls.Panel;
 namespace Nova.App.Desktop;
 
 /// <summary>Lo que se necesita de vez en cuando: audio, Bluetooth, Wi-Fi, brillo y aplicaciones en segundo plano. Al abrirlo enseña lo último que se leyó y lo pone al día de una vez, sin vaciarse; cerrado no hace nada.</summary>
-sealed class ControlCenter : Window
+sealed class ControlCenter : SidePanel
 {
     static readonly Guid None = Guid.Empty;
     static readonly Dictionary<string, ImageSource?> Images = new(StringComparer.OrdinalIgnoreCase);
-    readonly StackPanel content = new() { Margin = new(16, 14, 16, 16) };
     readonly System.Windows.Controls.Primitives.UniformGrid tiles = new() { Columns = 4, Margin = new(-3, 12, -3, 4) };
     readonly StackPanel sound = new(), light = new(), blue = new(), apps = new();
     readonly TextBlock clock = Make.Text("", 26, bold: true), date = Make.Text("", 12.5, dim: true);
-    readonly ScrollViewer scroll; readonly Border plate;
 
-    public ControlCenter()
+    public ControlCenter() : base("NOVA Centro")
     {
-        Title = "NOVA Centro"; Width = 428; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; Focusable = true; FocusVisualStyle = null;
-        WindowStartupLocation = WindowStartupLocation.Manual; FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
         clock.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
         content.Children.Add(Make.Sides(Make.Column(0, clock, date), Make.Icon("\uE713", "Ajustes de NOVA", () => Go(() => App.ShowSettings())))); content.Children.Add(tiles);
         foreach (var s in new[] { sound, light, blue, apps }) content.Children.Add(new Border { Child = s, Padding = new(14, 10, 14, 12), Margin = new(0, 10, 0, 0), Visibility = Visibility.Collapsed }.Res(Border.BackgroundProperty, "Raised").Res(Border.CornerRadiusProperty, "Radius"));
-        scroll = Make.Scroll(content);
-        plate = new Border { Margin = new(24), VerticalAlignment = VerticalAlignment.Bottom, BorderThickness = new(1), CornerRadius = new(18), Child = scroll, Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
-        Content = plate;
-        SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
-        Deactivated += (_, _) => Dismiss();
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; } };
-        // Si una sección cambia con el panel abierto, la altura se ajusta poco a poco en vez de saltar.
-        content.SizeChanged += (_, e) =>
-        {
-            if (!IsVisible || closing || !App.Settings.Animations || e.PreviousSize.Height == 0 || Math.Abs(e.NewSize.Height - e.PreviousSize.Height) < 1) return;
-            double extra = content.Margin.Top + content.Margin.Bottom; var a = new DoubleAnimation(Math.Min(scroll.MaxHeight, scroll.ActualHeight), Math.Min(scroll.MaxHeight, e.NewSize.Height + extra), TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
-            scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden; a.Completed += (_, _) => scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; scroll.BeginAnimation(HeightProperty, a);
-        };
     }
-
-    System.Drawing.Rectangle screen; bool closing;
-    void Dismiss() { if (!IsVisible || closing) return; closing = true; Reveal.Close(this, plate, () => closing); }
-
-    public void Toggle()
-    {
-        if (IsVisible && !closing) { Dismiss(); return; }
-        closing = false;
-        screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
-        var h = new WindowInteropHelper(this).EnsureHandle(); Native.Cloak(h, true);
-        scroll.ScrollToTop(); Refresh(); Show(); Place(h); WinKey.BringToFront(h);
-        Reveal.Open(this, plate, 26); Focus();
-    }
-
-    /// <summary>La ventana ocupa siempre todo el alto y el panel crece dentro desde abajo: así no se mueve al llegar cada sección. Lo transparente deja pasar los clics.</summary>
-    void Place(nint h)
-    {
-        Native.MoveToMonitor(h, screen);
-        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX, space = App.Settings.Look.Dock is { Enabled: true, Edge: DockEdge.Bottom } d ? d.IconSize + 34 + d.Margin : 12;
-        double height = Math.Max(260, screen.Height / dpi + 24 - space); scroll.MaxHeight = height - 60;
-        Native.SetWindowPos(h, 0, screen.Right - (int)((ActualWidth - 10) * dpi), screen.Bottom - (int)((height - 24 + space) * dpi), (int)(Width * dpi), (int)(height * dpi), Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
-    }
-
-    void Go(Action run) { Dismiss(); run(); }
 
     /// <summary>Se llama también al arrancar, para que la primera vez ya esté todo.</summary>
-    public void Refresh()
+    public override void Refresh()
     {
         var text = DateTime.Now.ToString("dddd, d 'de' MMMM"); var power = System.Windows.Forms.SystemInformation.PowerStatus;
         if ((power.BatteryChargeStatus & System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) == 0 && power.BatteryLifePercent <= 1) text += $"   ·   Batería {power.BatteryLifePercent * 100:0} %{(power.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online ? ", cargando" : "")}";
         clock.Text = DateTime.Now.ToString("HH:mm"); date.Text = char.ToUpper(text[0]) + text[1..];
         _ = Section(Tiles); _ = Section(Sound); _ = Section(Light); _ = Section(Bluetooth); _ = Section(BackgroundApps);
-    }
-
-    /// <summary>Si un controlador falla, su sección se queda como estaba y el resto del panel sigue funcionando.</summary>
-    static async Task Section(Func<Task> build) { try { await build(); } catch (Exception ex) { Log.Error("Centro de control", ex); } }
-
-    /// <summary>Cambia el contenido de golpe, y solo si los datos son otros: es lo que evita los parpadeos.</summary>
-    /// <param name="key">Resumen de los datos mostrados.</param>
-    static void Fill(Panel host, string key, Func<IEnumerable<UIElement>> build)
-    {
-        if (host.Tag as string == key || host.IsMouseCaptureWithin) return; // no se quita un deslizador mientras se arrastra
-        var items = build().ToList(); host.Children.Clear(); foreach (var i in items) host.Children.Add(i); host.Tag = key;
-        if (host.Parent is Border card) card.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Los iconos se cargan antes de dibujar la sección, y se recuerdan.</summary>
@@ -124,7 +71,7 @@ sealed class ControlCenter : Window
             yield return wifi is null ? Tile("\uE839", "Red", null, () => Go(() => Launch.Open("ms-settings:network"))) : Switch(wifi, "\uE701", "Wi-Fi", "Ver redes…", "ms-availablenetworks:");
             if (bluetooth is not null) yield return Switch(bluetooth, "\uE702", "Bluetooth", "Añadir o conectar dispositivos…", "ms-settings:bluetooth");
             if (mic is { } muted) yield return Tile(muted ? "\uF781" : "\uE720", "Micrófono", !muted, () => _ = Section(async () => { await Task.Run(() => Audio.Master(true)?.SetMute(!muted, None)); await Tiles(); }));
-            yield return Tile("\uEA8F", "Avisos", null, () => Go(() => Native.Press(0x5B, 0x4E)));
+            yield return Tile("\uEA8F", "Avisos", null, () => Go(App.ToggleNotices));
             yield return Tile("\uE7A8", "Capturar", null, () => Go(() => Launch.Open("ms-screenclip:")));
             yield return Tile("\uEBC6", "Proyectar", null, () => Go(() => Launch.Open("DisplaySwitch.exe")));
             yield return Tile("\uF08C", "Luz nocturna", null, () => Go(() => Launch.Open("ms-settings:nightlight")));

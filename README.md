@@ -29,6 +29,8 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 **Centro de control.** Windows+A o un clic en el reloj: volumen general y por aplicación, salida de audio, micrófono, Bluetooth, Wi-Fi, brillo y aplicaciones en segundo plano.
 
+**Notificaciones.** Los avisos de Windows con el diseño de NOVA, en la esquina que elijas, con sus botones y un historial por aplicación (Windows+N o la campana del dock). No molestar, horas tranquilas, contenido oculto y un trato distinto para cada aplicación. Se apagan en Ajustes y vuelven los de Windows.
+
 **Lanzador.** Aplicaciones, archivos, cálculos, web, acciones de Windows e historial del portapapeles, desde un atajo de teclado.
 
 ![Bienvenida](docs/img/bienvenida.png)

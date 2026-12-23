@@ -25,7 +25,7 @@ public sealed class SettingsWindow : NovaWindow
     public SettingsWindow() : base("Ajustes de NOVA", 980, 700)
     {
         Icon = App.IconImage;
-        pages = [("Escritorio", "\uE7F4", DesktopPage), ("Apariencia", "\uE790", LookPage), ("Fondos", "\uEB9F", WallpaperPage), ("Dock", "\uE75B", DockPage), ("Widgets", "\uE71D", WidgetPage), ("Espacios", "\uE821", SpacesPage), ("Explorador", "\uE8B7", FilesPage), ("Lanzador", "\uE721", QuickPage), ("Automatizar", "\uE945", AutoPage), ("Actualizar", "\uE895", UpdatePage)];
+        pages = [("Escritorio", "\uE7F4", DesktopPage), ("Apariencia", "\uE790", LookPage), ("Fondos", "\uEB9F", WallpaperPage), ("Dock", "\uE75B", DockPage), ("Widgets", "\uE71D", WidgetPage), ("Espacios", "\uE821", SpacesPage), ("Explorador", "\uE8B7", FilesPage), ("Lanzador", "\uE721", QuickPage), ("Notificaciones", "\uEA8F", NoticePage), ("Automatizar", "\uE945", AutoPage), ("Actualizar", "\uE895", UpdatePage)];
         var body = new DockPanel(); DockPanel.SetDock(nav, Dock.Left); body.Children.Add(nav); body.Children.Add(page);
         Content = body;
         Open("Escritorio");
@@ -241,6 +241,30 @@ public sealed class SettingsWindow : NovaWindow
         Toggle("Historial del portapapeles", "Escribe «clip» en el lanzador. Se guarda solo en memoria e ignora lo que marcan los gestores de contraseñas.", S.ClipboardHistory, v => { S.ClipboardHistory = v; if (!v) Quick.ClipboardHistory.Items.Clear(); }, false),
         ActionRow("Olvidar lo aprendido", "NOVA ordena los resultados según lo que más usas. Solo se guarda en este equipo.", "Olvidar", () => { S.Usage.Clear(); Apply(false); }),
         Make.Card(Make.Text("app  aplicaciones\nfile  archivos\nfolder  carpetas\nweb  direcciones y búsquedas\ncalc  cálculos (15% de 200, sqrt(2)…)\nsystem  Windows y NOVA\nclip  portapapeles", 13, dim: true, wrap: true)));
+
+    UIElement NoticePage()
+    {
+        var n = S.Notices; const string about = "Los avisos de tus aplicaciones con el aspecto de NOVA. Windows sigue siendo quien los guarda; NOVA no hace copias.";
+        var on = Toggle("Mostrar las notificaciones con NOVA", "Las alarmas, las llamadas y los avisos en los que se escribe la respuesta los sigue mostrando Windows.", n.Enabled, v => { n.Enabled = v; Dispatcher.BeginInvoke(Refresh); });
+        var windows = ActionRow("Sonidos y permisos de cada aplicación", "El sonido lo pone Windows. Ahí también puedes impedir del todo que una aplicación avise.", "Abrir en Windows", () => Launch.Open("ms-settings:notifications"));
+        if (!n.Enabled) return Page("Notificaciones", about, on, windows);
+        (string, NoticeMode)[] modes = [("Mostrar", NoticeMode.Show), ("Ocultar el contenido", NoticeMode.Private), ("Solo en el historial", NoticeMode.HistoryOnly)];
+        static UIElement Head(string text) { var t = Make.Text(text, 13, dim: true, bold: true); t.Margin = new(2, 12, 0, 8); return t; }
+        return Page("Notificaciones", about, [on,
+            ActionRow("Ver cómo quedan", $"El historial se abre con {(S.WinKeyMenu ? "Windows+N, " : "")}la campana del dock o el botón Avisos del centro de control.", "Enviar una de prueba", () => Notices.Own("Así se ven tus notificaciones", "Pasa el ratón por encima para que no se vaya. Clic derecho para más opciones.", null)),
+            Choice("Dónde salen", "En el monitor principal.", [("Arriba a la derecha", NoticeCorner.TopRight), ("Arriba a la izquierda", NoticeCorner.TopLeft), ("Abajo a la derecha", NoticeCorner.BottomRight), ("Abajo a la izquierda", NoticeCorner.BottomLeft)], n.Corner, v => { n.Corner = v; NoticeWindow.CloseAll(); }, false),
+            Choice("Cuánto duran", "Pasado el tiempo de Windows, pulsarlas abre la aplicación en vez del mensaje exacto.", [("4 segundos", 4), ("6 segundos", 6), ("10 segundos", 10), ("20 segundos", 20), ("Hasta que las cierre", 0)], n.Seconds, v => n.Seconds = v, false),
+            Toggle("Ocultar el contenido de todas", "Solo dice qué aplicación avisa.", n.HideText, v => n.HideText = v, false),
+            Toggle("Campana en el dock", "Dice cuántas hay sin ver.", n.Bell, v => n.Bell = v),
+            Head("No molestar"),
+            Toggle("No molestar", "Llegan al historial sin salir en pantalla.", n.Quiet, v => n.Quiet = v, false),
+            Toggle("Horas tranquilas", "Lo mismo, cada día a las horas que elijas.", n.QuietHours, v => { n.QuietHours = v; Dispatcher.BeginInvoke(Refresh); }, false),
+            n.QuietHours ? Range("Desde", null, 0, 23, n.QuietFrom, v => $"{v:0}:00", v => n.QuietFrom = (int)v, desktop: false) : new Grid(),
+            n.QuietHours ? Range("Hasta", null, 0, 23, n.QuietTo, v => $"{v:0}:00", v => n.QuietTo = (int)v, desktop: false) : new Grid(),
+            Head("Por aplicación"),
+            .. n.Apps.Count == 0 ? [Make.Text("Aquí aparecerán las aplicaciones según vayan avisando.", 13, dim: true)] : n.Apps.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).Select(a => (UIElement)Choice(a.Name, null, modes, a.Mode, v => a.Mode = v, false)),
+            Head("Windows"), windows]);
+    }
 
     UIElement AutoPage()
     {

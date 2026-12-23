@@ -59,6 +59,7 @@ static class Taskbar
     public static void Guard(int pid, bool autoHide)
     {
         try { using var p = Process.GetProcessById(pid); p.WaitForExit(); } catch (ArgumentException) { }
+        Toasts.Restore();
         if (Bars().All(Native.IsWindowVisible)) return;
         DesktopShell.TaskbarAutoHide = autoHide;
         foreach (var h in Bars()) Native.ShowWindow(h, 8);

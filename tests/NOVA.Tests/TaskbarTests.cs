@@ -20,6 +20,16 @@ public class WinKeyTests
     }
 
     [Fact]
+    public void Windows_n_is_ours_only_while_nova_shows_the_notices()
+    {
+        const int N = 0x4E;
+        WinKeyState.TakesN = false; Down(Win); Assert.Equal(WinAction.Pass, Down(N)); Up(N); Assert.Equal(WinAction.Pass, Up(Win));
+        WinKeyState.TakesN = true;
+        try { Down(Win); Assert.Equal(WinAction.Notices, Down(N)); Assert.Equal(WinAction.Swallow, Down(N)); Assert.Equal(WinAction.Swallow, Up(N)); Assert.Equal(WinAction.Pass, Up(Win)); Assert.Equal(WinAction.Pass, Down(N)); }
+        finally { WinKeyState.TakesN = false; }
+    }
+
+    [Fact]
     public void Other_combinations_reach_windows_untouched()
     {
         Down(Win); Assert.Equal(WinAction.Pass, Down(E)); Assert.Equal(WinAction.Pass, Up(E)); Assert.Equal(WinAction.Pass, Up(Win));

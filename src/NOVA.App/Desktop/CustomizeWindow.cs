@@ -38,6 +38,7 @@ sealed class CustomizeWindow : NovaWindow
                 Choice("Orden", null, [("A mi gusto, arrastrando", AppOrder.Manual), ("Por nombre", AppOrder.Name), ("Lo más usado primero", AppOrder.MostUsed)], s.Order, v => { s.Order = v; Groups.Save(s.Group); }));
             Section("Textos",
                 Toggle("Mostrar el título", "Sin él también se ocultan sus botones. Todo sigue en el clic derecho.", !s.HideTitle, v => s.HideTitle = !v),
+                Toggle("Lupa para buscar", "Encuentra una aplicación del grupo escribiendo su nombre. Intro abre la primera.", !s.HideSearch, v => s.HideSearch = !v),
                 Toggle("Mostrar los nombres", null, !s.HideNames, v => s.HideNames = !v),
                 Range("Tamaño de los nombres", null, 9, 20, s.NameSize, Pixels, v => s.NameSize = v));
         }

@@ -42,6 +42,9 @@ public class ToolTests
     [Fact]
     public void Calculator_survives_deep_nesting() => Assert.False(Calculator.TryEvaluate(new string('(', 100000) + "1", out _));
 
+    [Theory] [InlineData("Euro Truck Simulator 2", "TRUCK eu", true)] [InlineData("Pokémon", "poke", true)] [InlineData("Far Cry 4", "far 5", false)] [InlineData("Steam", "  ", true)]
+    public void Busca_por_palabras_sueltas(string name, string query, bool found) => Assert.Equal(found, Nova.Core.Quick.Fuzzy.HasWords(name, query));
+
     [Fact]
     public void Fuzzy_ranks_as_expected()
     {

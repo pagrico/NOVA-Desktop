@@ -65,10 +65,33 @@ static class Groups
         var group = w.Settings.Group; var tiles = new WrapPanel(); var scroll = Make.Scroll(tiles); var count = Make.Text("", 12, dim: true);
         var layout = Make.Icon("\uE9E9", $"Personalizar {group}", () => CustomizeWindow.Show(w.Settings, group), 12); layout.Padding = new(5); layout.Margin = new(4, -4, -4, -4);
         var add = Make.Icon("\uE710", $"Añadir a {group}", () => new AppPicker(group).Show(), 12); add.Padding = new(5); add.Margin = new(4, -4, -4, -4);
-        var head = Make.Sides(Make.Row(8, Make.Glyph(AppGroups.GlyphOf(group), 14, "Accent"), Make.Text(group, 12.5, bold: true)), Make.Row(4, count, layout, add)); head.Margin = new(0, 0, 0, 8);
+        var find = Make.Icon("\uE721", $"Buscar en {group}", () => w.Search?.Invoke(), 12); find.Padding = new(5); find.Margin = new(4, -4, -4, -4);
+        var title = Make.Row(8, Make.Glyph(AppGroups.GlyphOf(group), 14, "Accent"), Make.Text(group, 12.5, bold: true));
+        var box = new TextBox { Tag = $"Buscar en {group}…", Visibility = Visibility.Collapsed, Padding = new(8, 3, 8, 3), Margin = new(-4, -5, 8, -5) }; AutomationProperties.SetName(box, $"Buscar en {group}");
+        var head = Make.Sides(new Grid { Children = { title, box } }, Make.Row(4, count, find, layout, add)); head.Margin = new(0, 0, 0, 8); var before = Native.GetForegroundWindow();
+        bool searching() => box.Visibility == Visibility.Visible;
+        void Search(bool on)
+        {
+            if (on == searching()) return;
+            box.Visibility = on ? Visibility.Visible : Visibility.Collapsed; title.Visibility = on ? Visibility.Collapsed : Visibility.Visible; box.Text = ""; Filter(); Fit();
+            if (on) { w.TakeKeyboard(); box.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => Keyboard.Focus(box)); } else if (w.HasKeyboard) Native.SetForegroundWindow(before);
+        }
+        Button? Filter()
+        {
+            var all = tiles.Children.OfType<Button>().ToList(); foreach (var b in all) { b.Visibility = box.Text.Length == 0 || Fuzzy.HasWords((string)b.ToolTip, box.Text) ? Visibility.Visible : Visibility.Collapsed; b.ClearValue(Control.BackgroundProperty); }
+            var hits = all.Where(b => b.Visibility == Visibility.Visible).ToList(); count.Text = box.Text.Length == 0 ? $"{all.Count}" : $"{hits.Count} de {all.Count}";
+            if (box.Text.Length == 0 || hits.Count == 0) return null; hits[0].Res(Control.BackgroundProperty, "Hover"); return hits[0]; // la que abre Intro
+        }
+        void Left() { if (w.HasKeyboard) return; before = Native.GetForegroundWindow(); if (searching()) Search(false); } // la última ventana que no es este widget: a ella vuelve el teclado
+        box.TextChanged += (_, _) => { Filter(); scroll.ScrollToTop(); }; App.Hub.ForegroundChanged += Left; w.OnClose(() => App.Hub.ForegroundChanged -= Left);
+        head.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && e.OriginalSource == box && Filter() is { } first) { e.Handled = true; first.RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Search(false); }
+            else if (e.Key == Key.Down && e.OriginalSource == box) { e.Handled = true; (Filter() ?? tiles.Children.OfType<Button>().FirstOrDefault())?.Focus(); }
+        };
         void Fit()
         {
-            var s = w.Settings; head.Visibility = s.HideTitle ? Visibility.Collapsed : Visibility.Visible;
+            var s = w.Settings; find.Visibility = s.HideSearch ? Visibility.Collapsed : Visibility.Visible; head.Visibility = s.HideTitle && !searching() ? Visibility.Collapsed : Visibility.Visible;
             double width = scroll.ActualWidth - 12; if (width <= 40) return;
             var (columns, each, size) = AppGroups.Columns(width, s.PerRow, s.IconSize, s.ColumnGap, !s.HideNames); tiles.ItemWidth = each; tiles.MaxWidth = columns * each;
             double pad = Math.Min(s.RowGap / 2, 8), side = s.ColumnGap > 0 ? Math.Min(s.ColumnGap / 2, 4) : 4; // el resto de la separación va fuera del botón
@@ -80,14 +103,15 @@ static class Groups
         }
         void Draw()
         {
-            tiles.Children.Clear(); var items = Items(group); count.Text = items.Count.ToString();
+            tiles.Children.Clear(); var items = Items(group);
             foreach (var i in Sorted(w.Settings)) tiles.Children.Add(Tile(w.Settings, i));
-            scroll.Content = items.Count > 0 ? tiles : Make.Text("Arrastra aquí aplicaciones o archivos, o pulsa +", 12.5, dim: true, wrap: true); Fit();
+            scroll.Content = items.Count > 0 ? tiles : Make.Text("Arrastra aquí aplicaciones o archivos, o pulsa +", 12.5, dim: true, wrap: true); Filter(); Fit();
         }
-        scroll.SizeChanged += (_, _) => Fit(); w.Restyle = Fit;
+        scroll.SizeChanged += (_, _) => Fit(); w.Restyle = Fit; w.Search = () => Search(!searching());
         void On(string g) { if (g == group) Draw(); }
         Changed += On; w.OnClose(() => Changed -= On); Draw();
         var root = Make.Rows((Make.Auto, head), (Make.Star, scroll)); root.Background = System.Windows.Media.Brushes.Transparent; root.AllowDrop = true;
+        root.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && searching()) { e.Handled = true; Search(false); } };
         root.DragOver += (_, e) => { e.Effects = Dragged(e.Data) is null ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Move) && !e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Move : DragDropEffects.Link; e.Handled = true; };
         root.Drop += (_, e) => { Drop(group, e.Data, int.MaxValue); e.Handled = true; };
         return root;

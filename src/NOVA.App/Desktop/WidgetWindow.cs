@@ -25,6 +25,11 @@ public sealed class WidgetWindow : Window
     public Action? Click;
     /// <summary>Cambia el aspecto sin recrear el contenido.</summary>
     public Action? Restyle;
+    /// <summary>Abre la búsqueda dentro del widget, si la tiene.</summary>
+    public Action? Search;
+    /// <summary>Los widgets no cogen el foco al pulsarlos; quien vaya a escribir dentro lo pide.</summary>
+    public void TakeKeyboard() => WinKey.BringToFront(Handle);
+    public bool HasKeyboard => Native.GetForegroundWindow() == Handle;
 
     public WidgetWindow(WidgetSettings settings, WidgetInfo kind)
     {
@@ -46,7 +51,7 @@ public sealed class WidgetWindow : Window
     }
 
     string Caption => Settings.Group.Length > 0 ? Settings.Group : kind.Title;
-    void Clean() { foreach (var c in cleanup) c(); cleanup.Clear(); Restyle = null; }
+    void Clean() { foreach (var c in cleanup) c(); cleanup.Clear(); Restyle = null; Search = null; }
 
     void Build()
     {
@@ -122,7 +127,7 @@ public sealed class WidgetWindow : Window
         }
         if (kind.Type == "apps")
         {
-            int at = 0; m.Items.Insert(at++, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));
+            int at = 0; if (!Settings.HideSearch) m.Items.Insert(at++, Make.Item("Buscar…", () => Search?.Invoke(), "\uE721")); m.Items.Insert(at++, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));
             m.Items.Insert(at, new Separator());
         }
         return m;

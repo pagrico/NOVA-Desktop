@@ -59,6 +59,8 @@ public sealed class WidgetSettings
     public double NameSize { get; set; } = 11;
     public bool HideNames { get; set; }
     public bool HideTitle { get; set; }
+    /// <summary>Sin la lupa para buscar dentro del grupo.</summary>
+    public bool HideSearch { get; set; }
     /// <summary>Modos de pantalla que no se enseñan, por identificador.</summary>
     public List<string> Hidden { get; set; } = [];
     public AppOrder Order { get; set; }

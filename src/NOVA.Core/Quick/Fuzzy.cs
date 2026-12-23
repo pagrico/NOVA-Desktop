@@ -14,6 +14,8 @@ public static class Fuzzy
     }
 
     /// <summary>0 = no coincide. Igual &gt; empieza por &gt; palabra empieza por &gt; iniciales &gt; contiene &gt; letras en orden.</summary>
+    public static bool HasWords(string name, string query) => Fold(name) is var folded && Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).All(folded.Contains);
+
     public static int Score(string folded, string query)
     {
         if (query.Length == 0) return 1;

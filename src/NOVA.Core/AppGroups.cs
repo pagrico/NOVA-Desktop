@@ -19,6 +19,15 @@ public static class AppGroups
         "Multimedia" => Named(folded, Media), "Trabajo" => Named(folded, Work), _ => false,
     };
 
+    /// <summary>Ancho de cada columna, cuántas hay y tamaño real del icono, que encoge si no cabe.</summary>
+    /// <param name="perRow">0: las que quepan.</param>
+    /// <param name="gap">0: repartidas por todo el ancho.</param>
+    public static (int Columns, double Each, double Icon) Columns(double width, int perRow, double icon, double gap, bool names)
+    {
+        double least = icon + (gap > 0 ? gap : names ? 34 : 22); int n = perRow > 0 ? perRow : (int)Math.Max(1, Math.Floor(width / least));
+        double each = Math.Floor(gap > 0 ? Math.Min(least, width / n) : width / n); return (n, each, Math.Clamp(each - (gap > 0 ? Math.Min(gap, 12) : 12), 14, icon));
+    }
+
     /// <summary>«word» vale para «word 2021», pero no para «wordpad» ni para «word algo».</summary>
     static bool Named(string name, string[] known) => known.Any(k => name == k || name.StartsWith(k + " ", StringComparison.Ordinal) && name[(k.Length + 1)..].All(c => char.IsDigit(c) || c == '.'));
 }

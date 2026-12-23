@@ -21,7 +21,7 @@ public partial class App : Application
     public static event Action? SettingsChanged, DrivesChanged;
     public static BitmapFrame IconImage { get; } = BitmapFrame.Create(new Uri("pack://application:,,,/nova.ico"));
 
-    static readonly List<WidgetWindow> Widgets = [];
+    internal static readonly List<WidgetWindow> Widgets = [];
     static System.Windows.Forms.NotifyIcon? tray; static Action? onBalloon;
     static QuickWindow? quick; static ControlCenter? center; static SettingsWindow? settingsWindow;
     static DispatcherTimer? saveTimer, triggerTimer; static FileSystemWatcher? downloads; static DispatcherTimer? downloadsTimer;

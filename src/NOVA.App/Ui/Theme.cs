@@ -57,6 +57,8 @@ public static class Theme
         Set("GlassLine", p.Dark ? Color.FromArgb(38, 255, 255, 255) : Color.FromArgb(28, 0, 0, 0));
         // Los menús flotan sobre cualquier fondo: en los temas de cristal necesitan más cuerpo para leerse.
         if (p.Glass) Set("Panel", Color.FromArgb(0xF2, 0x1A, 0x1E, 0x27));
+        // Los avisos heredan los colores de quien los muestra, y un widget sin fondo cambia los suyos: llevan claves propias.
+        r["Tip"] = r["Panel"]; r["TipText"] = r["Text"]; r["TipLine"] = r["Line"];
         r["Radius"] = new CornerRadius(look.CornerRadius);
         r["RadiusS"] = new CornerRadius(Math.Min(9, look.CornerRadius * 0.6));
         Changed?.Invoke();

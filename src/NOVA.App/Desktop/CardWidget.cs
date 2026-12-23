@@ -58,7 +58,7 @@ static class Cards
             name.Visibility = text ? Visibility.Visible : Visibility.Collapsed; stack.Orientation = wide ? Orientation.Horizontal : Orientation.Vertical; name.FontSize = Math.Clamp(height * (wide ? 0.27 : 0.12), 12, 30);
             icon.Width = icon.Height = Math.Min(wide ? height * 0.8 : height * (text ? 0.66 : 0.96), width); name.Margin = !text ? new(0) : wide ? new(Math.Clamp(height * 0.22, 10, 28), 0, 0, 0) : new(0, height * 0.06, 0, 0); name.VerticalAlignment = VerticalAlignment.Center; name.MaxWidth = Math.Max(20, wide ? width - icon.Width - name.Margin.Left : width);
         }
-        root.SizeChanged += (_, _) => Fit();
+        root.SizeChanged += (_, _) => Fit(); w.Restyle = () => { tint.Visibility = s.Plain ? Visibility.Collapsed : Visibility.Visible; Fit(); };
         async void Load() { var i = await Picture(s.Url); icon.Source = i; var c = WebIcons.Tint(i); tint.Background = new LinearGradientBrush(c, Color.FromArgb(40, c.R, c.G, c.B), 35); }
         Load();
         var zoom = new ScaleTransform(); stack.RenderTransformOrigin = new(0.5, 0.5); stack.RenderTransform = zoom;

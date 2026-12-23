@@ -69,17 +69,17 @@ public sealed class SettingsWindow : NovaWindow
     /// <summary>Click no salta con lectores de pantalla ni control por voz; Checked sí.</summary>
     static void OnChange(CheckBox c, Action run) { c.Checked += (_, _) => run(); c.Unchecked += (_, _) => run(); }
 
-    static Border Toggle(string title, string? about, bool value, Action<bool> set, bool desktop = true)
+    internal static Border Toggle(string title, string? about, bool value, Action<bool> set, bool desktop = true)
     { var c = new CheckBox { IsChecked = value }; OnChange(c, () => { set(c.IsChecked == true); Apply(desktop); }); return Row(title, about, c); }
 
-    static Border Range(string title, string? about, double min, double max, double value, Func<double, string> show, Action<double> set, double step = 1)
+    internal static Border Range(string title, string? about, double min, double max, double value, Func<double, string> show, Action<double> set, double step = 1, bool desktop = true)
     {
         var t = Make.Text(show(value), 12.5, dim: true); t.Width = 58; t.TextAlignment = TextAlignment.Right; var s = new Slider { Minimum = min, Maximum = max, Value = value, Width = 190, SmallChange = step, LargeChange = step * 4, TickFrequency = step, IsSnapToTickEnabled = true };
-        AutomationProperties.SetName(s, title); s.ValueChanged += (_, e) => { set(e.NewValue); t.Text = show(e.NewValue); Apply(); };
+        AutomationProperties.SetName(s, title); s.ValueChanged += (_, e) => { set(e.NewValue); t.Text = show(e.NewValue); Apply(desktop); };
         return Row(title, about, Make.Row(8, s, t));
     }
 
-    static Border Choice<T>(string title, string? about, (string Name, T Value)[] options, T value, Action<T> set, bool desktop = true)
+    internal static Border Choice<T>(string title, string? about, (string Name, T Value)[] options, T value, Action<T> set, bool desktop = true)
     { var c = new ComboBox { ItemsSource = options.Select(o => o.Name).ToList(), SelectedIndex = Array.FindIndex(options, o => EqualityComparer<T>.Default.Equals(o.Value, value)) }; c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(options[c.SelectedIndex].Value); Apply(desktop); } }; return Row(title, about, c); }
 
     static Border TextRow(string title, string? about, string value, string hint, Action<string> set, double width = 220)
@@ -182,7 +182,7 @@ public sealed class SettingsWindow : NovaWindow
             var c = new CheckBox { IsChecked = Groups.Shown(g), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(c, "Grupo " + g);
             OnChange(c, async () => { if (c.IsChecked == true) { await Groups.ShowAsync(g); Refresh(); } else { foreach (var w in L.Widgets.Where(w => w.Type == "apps" && w.Group == g)) w.Enabled = false; Apply(); } });
             var tools = Make.Row(4); if (S.AppGroups.TryGetValue(g, out var items)) { tools.Children.Add(Make.Button($"{items.Count} · Elegir…", () => new AppPicker(g) { Owner = this }.Show())); tools.Children.Add(Make.Icon("\uE74D", $"Eliminar {g}", () => { if (Dialogs.Confirm(this, "Eliminar grupo", $"Se quitará «{g}» de todos los espacios. Las aplicaciones siguen instaladas.", "Eliminar")) { Groups.Delete(g); Refresh(); } }, 13)); }
-            if (L.Widgets.FirstOrDefault(w => w.Type == "apps" && w.Group == g && w.Enabled) is { } shown) { var o = Make.Button("Organizar", () => { }, "Soft", "\uE9E9"); AutomationProperties.SetName(o, "Organizar " + g); o.Click += (_, _) => Make.Menu([.. Groups.LayoutItems(shown)]).OpenBelow(o); tools.Children.Insert(0, o); }
+            if (L.Widgets.FirstOrDefault(w => w.Type == "apps" && w.Group == g && w.Enabled) is { } shown) { var o = Make.Button("Personalizar", () => CustomizeWindow.Show(shown, g), "Soft", "\uE9E9"); AutomationProperties.SetName(o, "Personalizar " + g); tools.Children.Insert(0, o); }
             tools.Children.Add(c); var r = Make.Sides(Make.Row(12, Make.Glyph(AppGroups.GlyphOf(g), 16, "Accent"), Make.Text(g, 13.5)), tools); r.Margin = new(0, 5, 0, 5); groups.Children.Add(r);
         }
         var create = Make.Button("Grupo nuevo…", async () => { if (Groups.AskName() is { } n) { await Groups.ShowAsync(n); Refresh(); } }, "Soft", "\uE710"); create.HorizontalAlignment = HorizontalAlignment.Left; create.Margin = new(0, 6, 0, 0); groups.Children.Add(create);

@@ -15,7 +15,7 @@ sealed class MessageHub
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool RegisterShellHookWindow(nint h);
     readonly Native.WinEventProc foregroundProc; // referencia viva: si la recoge el GC, Windows llama a memoria liberada
 
-    public event Action? ClipboardChanged, DrivesChanged, DisplayChanged, ExplorerRestarted, ForegroundChanged;
+    public event Action? ClipboardChanged, DrivesChanged, DisplayChanged, ExplorerRestarted, ForegroundChanged, WallpaperChanged;
     /// <summary>Una ventana pide atención (parpadeo en la barra de Windows).</summary>
     public event Action<nint>? Flashed;
 
@@ -62,6 +62,7 @@ sealed class MessageHub
         if (msg == Native.WM_HOTKEY && hotkeys.TryGetValue((int)w, out var a)) { handled = true; a(); }
         else if (msg == Native.WM_CLIPBOARDUPDATE) ClipboardChanged?.Invoke();
         else if (msg == Native.WM_DEVICECHANGE && w is 0x8000 or 0x8004 && msg == Native.WM_DEVICECHANGE) DrivesChanged?.Invoke();
+        else if (msg == 0x1A && w == 0x14) WallpaperChanged?.Invoke(); // WM_SETTINGCHANGE, SPI_SETDESKWALLPAPER
         else if (msg == Native.WM_DISPLAYCHANGE) DisplayChanged?.Invoke();
         else if (msg == shellHook && w == 0x8006) Flashed?.Invoke(l);
         else if (msg == taskbarCreated) ExplorerRestarted?.Invoke();

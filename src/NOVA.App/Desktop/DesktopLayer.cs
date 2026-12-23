@@ -12,8 +12,9 @@ static class DesktopLayer
     {
         void Layer()
         {
-            var h = new WindowInteropHelper(w).Handle; if (h == 0 || w.IsActive) return;
-            bool desktop = Native.ClassName(Native.GetForegroundWindow()) is "Progman" or "WorkerW";
+            // Se pregunta a Windows: tras un clic, WPF sigue dando por activa la ventana aunque ya haya otra delante, y se quedaba encima de todo.
+            var h = new WindowInteropHelper(w).Handle; var front = Native.GetForegroundWindow(); if (h == 0 || h == front) return;
+            bool desktop = Native.ClassName(front) is "Progman" or "WorkerW";
             Native.SetWindowPos(h, desktop ? -1 : 1, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
         w.SourceInitialized += (_, _) =>

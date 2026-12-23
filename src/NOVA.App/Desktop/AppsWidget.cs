@@ -63,13 +63,20 @@ static class Groups
     public static UIElement Build(WidgetWindow w)
     {
         var group = w.Settings.Group; var tiles = new WrapPanel(); var scroll = Make.Scroll(tiles); var count = Make.Text("", 12, dim: true);
-        var layout = Make.Icon("\uE9E9", $"Organizar {group}", () => { }, 12); layout.Padding = new(5); layout.Margin = new(4, -4, -4, -4); layout.Click += (_, _) => Make.Menu([.. LayoutItems(w.Settings)]).OpenBelow(layout);
+        var layout = Make.Icon("\uE9E9", $"Personalizar {group}", () => CustomizeWindow.Show(w.Settings, group), 12); layout.Padding = new(5); layout.Margin = new(4, -4, -4, -4);
         var add = Make.Icon("\uE710", $"Añadir a {group}", () => new AppPicker(group).Show(), 12); add.Padding = new(5); add.Margin = new(4, -4, -4, -4);
         var head = Make.Sides(Make.Row(8, Make.Glyph(AppGroups.GlyphOf(group), 14, "Accent"), Make.Text(group, 12.5, bold: true)), Make.Row(4, count, layout, add)); head.Margin = new(0, 0, 0, 8);
-        void Fit() { double width = scroll.ActualWidth - 12; if (width <= 40) return;
-            var s = w.Settings; double each = Math.Floor(width / (s.PerRow > 0 ? s.PerRow : Math.Max(1, Math.Floor(width / (s.IconSize + (s.HideNames ? 22 : 34))))));
-            tiles.ItemWidth = each; double icon = Math.Clamp(each - 12, 14, s.IconSize); // con muchas por fila, el icono encoge para caber
-            foreach (var i in tiles.Children.OfType<Button>().Select(b => (Image)((StackPanel)b.Content).Children[0])) i.Width = i.Height = icon;
+        void Fit()
+        {
+            var s = w.Settings; head.Visibility = s.HideTitle ? Visibility.Collapsed : Visibility.Visible;
+            double width = scroll.ActualWidth - 12; if (width <= 40) return;
+            var (columns, each, size) = AppGroups.Columns(width, s.PerRow, s.IconSize, s.ColumnGap, !s.HideNames); tiles.ItemWidth = each; tiles.MaxWidth = columns * each;
+            double pad = Math.Min(s.RowGap / 2, 8), side = s.ColumnGap > 0 ? Math.Min(s.ColumnGap / 2, 4) : 4; // el resto de la separación va fuera del botón
+            foreach (var b in tiles.Children.OfType<Button>())
+            {
+                var parts = ((StackPanel)b.Content).Children; var icon = (Image)parts[0]; var name = (TextBlock)parts[1]; icon.Width = icon.Height = size;
+                name.FontSize = s.NameSize; name.Visibility = s.HideNames ? Visibility.Collapsed : Visibility.Visible; b.Padding = new(side, pad, side, pad); b.Margin = new(0, 0, 0, s.RowGap - pad * 2);
+            }
         }
         void Draw()
         {
@@ -77,7 +84,7 @@ static class Groups
             foreach (var i in Sorted(w.Settings)) tiles.Children.Add(Tile(w.Settings, i));
             scroll.Content = items.Count > 0 ? tiles : Make.Text("Arrastra aquí aplicaciones o archivos, o pulsa +", 12.5, dim: true, wrap: true); Fit();
         }
-        scroll.SizeChanged += (_, _) => Fit();
+        scroll.SizeChanged += (_, _) => Fit(); w.Restyle = Fit;
         void On(string g) { if (g == group) Draw(); }
         Changed += On; w.OnClose(() => Changed -= On); Draw();
         var root = Make.Rows((Make.Auto, head), (Make.Star, scroll)); root.Background = System.Windows.Media.Brushes.Transparent; root.AllowDrop = true;
@@ -90,16 +97,6 @@ static class Groups
     {
         AppOrder.Name => [.. Items(s.Group).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)], AppOrder.MostUsed => [.. Items(s.Group).OrderByDescending(i => App.Settings.Usage.GetValueOrDefault(i.Path))], _ => Items(s.Group),
     };
-
-    /// <summary>Cómo se organiza un grupo. Cada espacio guarda lo suyo, igual que el tamaño del widget.</summary>
-    public static IEnumerable<object> LayoutItems(WidgetSettings s)
-    {
-        MenuItem Pick(string title, bool on, Action set) => Make.Item(title, () => { set(); Save(s.Group); }, check: on);
-        yield return Make.Sub("Aplicaciones por fila", "\uE80A", [Pick("Automático", s.PerRow == 0, () => s.PerRow = 0), .. Enumerable.Range(1, 10).Select(n => Pick(n.ToString(), s.PerRow == n, () => s.PerRow = n))]);
-        yield return Make.Sub("Tamaño de los iconos", "\uE8B9", [.. new[] { ("Pequeños", 26.0), ("Medianos", 38), ("Grandes", 52), ("Enormes", 72) }.Select(o => Pick(o.Item1, s.IconSize == o.Item2, () => s.IconSize = o.Item2))]);
-        yield return Make.Sub("Orden", "\uE8CB", Pick("A mi gusto, arrastrando", s.Order == AppOrder.Manual, () => s.Order = AppOrder.Manual), Pick("Por nombre", s.Order == AppOrder.Name, () => s.Order = AppOrder.Name), Pick("Lo más usado primero", s.Order == AppOrder.MostUsed, () => s.Order = AppOrder.MostUsed));
-        yield return Pick("Mostrar los nombres", !s.HideNames, () => s.HideNames ^= true);
-    }
 
     static List<DockItem>? Dragged(IDataObject d) => d.GetData("nova-app") is (string, DockItem) ? [(((string, DockItem))d.GetData("nova-app")).Item2] : d.GetData("nova-pin") is DockItem p ? [p]
         : d.GetData(DataFormats.UnicodeText) is string text && WebLinks.IsWeb(text) && WebLinks.Normalize(text) is { } url ? [new() { Path = url, Name = WebLinks.NameOf(url) }] // arrastrada desde el navegador
@@ -116,10 +113,10 @@ static class Groups
     static Button Tile(WidgetSettings s, DockItem item)
     {
         var group = s.Group;
-        var icon = new Image { Width = s.IconSize, Height = s.IconSize, HorizontalAlignment = HorizontalAlignment.Center }; _ = StartHome.Load(icon, item.Path, s.IconSize > 48 ? 192 : 96);
+        var icon = new Image { Width = s.IconSize, Height = s.IconSize, HorizontalAlignment = HorizontalAlignment.Center }; _ = StartHome.Load(icon, item.Path, 192);
         var name = Make.Text(item.Name, 11); name.HorizontalAlignment = HorizontalAlignment.Center;
-        var b = Make.Button(item.Name, () => Launch(item), ""); b.Padding = new(4, 8, 4, 6); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Content = s.HideNames ? Make.Column(0, icon) : Make.Column(6, icon, name); b.ToolTip = item.Name; b.AllowDrop = true;
-        b.ContextMenu = new(); b.ContextMenuOpening += (_, e) => { e.Handled = true; Menu(group, item).IsOpen = true; };
+        var b = Make.Button(item.Name, () => Launch(item), ""); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Content = Make.Column(6, icon, name); b.ToolTip = item.Name; b.AllowDrop = true;
+        b.ContextMenu = new(); b.ContextMenuOpening += (_, e) => { e.Handled = true; Menu(s, item).IsOpen = true; };
         Point? grab = null;
         b.PreviewMouseLeftButtonDown += (_, e) => grab = e.GetPosition(b);
         b.PreviewMouseMove += (_, e) => { if (grab is not { } g || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(b) - g).Length <= 8) return; grab = null; b.Opacity = 0.4; DragDrop.DoDragDrop(b, new DataObject("nova-app", (group, item)), DragDropEffects.Move); b.Opacity = 1; };
@@ -133,14 +130,15 @@ static class Groups
 
     static void Launch(DockItem i) => Cards.Open(i.Path);
 
-    static ContextMenu Menu(string group, DockItem item)
+    static ContextMenu Menu(WidgetSettings s, DockItem item)
     {
+        var group = s.Group;
         void Remove() { Items(group).Remove(item); Save(group); }
         return Make.Menu(
             Make.Item("Abrir", () => Launch(item), "\uE8A7"), WebLinks.IsWeb(item.Path) ? Make.Item("Cambiar dirección…", () => { if (Cards.Ask(item.Path) is { } u) { item.Path = u; Save(group); } }, "\uE71B") : Make.Item("Ejecutar como administrador", () => Files.Launch.Open(item.Path, verb: "runas"), "\uE7EF"), new Separator(),
             Make.Sub("Mover a", "\uE8DE", [.. App.Settings.AppGroups.Keys.Where(g => g != group).Select(g => Make.Item(g, () => { Remove(); Add(g, item.Path, item.Name); }))]),
             Make.Item("Cambiar nombre…", () => { if (Dialogs.Prompt(null, "Cambiar nombre", "Nombre:", item.Name) is { Length: > 0 } n) { item.Name = n; Save(group); } }, "\uE8AC"),
-            Make.Item("Poner suelta en el escritorio", () => Cards.Add(item.Path, item.Name), "\uE7F4"), Make.Item("Mantener en el dock", () => App.PinToDock(item.Path, item.Name), "\uE75B"), Make.Item("Quitar del grupo", Remove, "\uE711"));
+            Make.Item("Poner suelta en el escritorio", () => Cards.Add(item.Path, item.Name), "\uE7F4"), Make.Item("Mantener en el dock", () => App.PinToDock(item.Path, item.Name), "\uE75B"), Make.Item("Quitar del grupo", Remove, "\uE711"), new Separator(), Make.Item($"Personalizar {group}…", () => CustomizeWindow.Show(s, group), "\uE9E9"));
     }
 }
 

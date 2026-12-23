@@ -52,13 +52,22 @@ public sealed class WidgetSettings
     /// <summary>Aplicaciones por fila; 0: las que quepan.</summary>
     public int PerRow { get; set; }
     public double IconSize { get; set; } = 38;
+    /// <summary>Píxeles entre una fila de aplicaciones y la siguiente.</summary>
+    public double RowGap { get; set; } = 14;
+    /// <summary>Píxeles entre columnas; 0: repartidas por el ancho.</summary>
+    public double ColumnGap { get; set; }
+    public double NameSize { get; set; } = 11;
     public bool HideNames { get; set; }
+    public bool HideTitle { get; set; }
     public AppOrder Order { get; set; }
     /// <summary>Variante de aspecto; hoy solo la usa el reloj.</summary>
     public string Style { get; set; } = "";
     public bool Seconds { get; set; }
     /// <summary>Sin fondo ni borde: el contenido va directamente sobre el escritorio.</summary>
     public bool Plain { get; set; }
+    /// <summary>Solo cuentan sin fondo.</summary>
+    public TextInk Ink { get; set; }
+    public TextGlow Glow { get; set; }
     /// <summary>Solo para convertir ajustes anteriores a la 1.1, que guardaban coordenadas sueltas.</summary>
     public double X { get; set; } = double.NaN;
     public double Y { get; set; } = double.NaN;

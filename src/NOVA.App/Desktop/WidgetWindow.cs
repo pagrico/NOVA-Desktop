@@ -23,6 +23,8 @@ public sealed class WidgetWindow : Window
     static Window? guide;
     /// <summary>Qué hace al pulsarlo sin arrastrar.</summary>
     public Action? Click;
+    /// <summary>Cambia el aspecto sin recrear el contenido.</summary>
+    public Action? Restyle;
 
     public WidgetWindow(WidgetSettings settings, WidgetInfo kind)
     {
@@ -40,11 +42,11 @@ public sealed class WidgetWindow : Window
         plate.ContextMenu = new(); plate.ContextMenuOpening += (_, e) => { e.Handled = true; Menu().IsOpen = true; };
         DesktopLayer.Attach(this, kind.Keyboard);
         Loaded += (_, _) => { Place(false); BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(App.Settings.Animations ? 280 : 0))); };
-        Closed += (_, _) => Clean();
+        Theme.Changed += Dress; App.Hub.WallpaperChanged += Dress; Closed += (_, _) => { Clean(); Theme.Changed -= Dress; App.Hub.WallpaperChanged -= Dress; };
     }
 
     string Caption => Settings.Group.Length > 0 ? Settings.Group : kind.Title;
-    void Clean() { foreach (var c in cleanup) c(); cleanup.Clear(); }
+    void Clean() { foreach (var c in cleanup) c(); cleanup.Clear(); Restyle = null; }
 
     void Build()
     {
@@ -52,14 +54,32 @@ public sealed class WidgetWindow : Window
         var child = kind.Build(this);
         // Lo fluido aprovecha el espacio con más contenido; lo demás se agranda entero.
         plate.Child = kind.Fluid ? child : new Viewbox { Child = child, Stretch = Stretch.Uniform };
-        plate.Padding = new(16, 14, 16, 14); plate.BorderThickness = new(1);
-        if (Settings.Plain)
-        {
-            plate.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); plate.BorderBrush = Brushes.Transparent; // casi invisible: con alfa 0 el ratón la atravesaría
-            plate.Child.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 1, Opacity = 0.55 };
-        }
-        else plate.Res(Border.BackgroundProperty, "Glass").Res(Border.BorderBrushProperty, "GlassLine");
-        plate.Res(Border.CornerRadiusProperty, "Radius");
+        plate.Padding = new(16, 14, 16, 14); plate.BorderThickness = new(1); plate.Res(Border.CornerRadiusProperty, "Radius"); Dress();
+    }
+
+    /// <summary>Aplica al momento un cambio de aspecto, sin volver a crear el contenido si el widget sabe hacerlo.</summary>
+    public void Refresh() { if (Restyle is null) Build(); else { Restyle(); Dress(); } }
+
+    bool light = true; int look;
+    /// <summary>Fondo del widget o, si no lo lleva, colores de texto que se lean sobre el escritorio.</summary>
+    void Dress()
+    {
+        look++; plate.Child.Effect = null; foreach (var k in Inks) plate.Resources.Remove(k);
+        if (!Settings.Plain) { plate.Res(Border.BackgroundProperty, "Glass").Res(Border.BorderBrushProperty, "GlassLine"); return; }
+        plate.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); plate.BorderBrush = Brushes.Transparent; // casi invisible: con alfa 0 el ratón la atravesaría
+        if (Settings.Ink != TextInk.Auto) { Paint(Settings.Ink == TextInk.Light, null); return; }
+        Paint(light, null); _ = Look();
+        async Task Look() { int mine = look; if (Handle == 0) return; var l = await Backdrop.LuminanceAsync(WidgetLayout.Pixels(Settings)); if (mine == look && l is { } found) Paint(light = Legibility.LightText(found), found); }
+    }
+
+    static readonly string[] Inks = ["Text", "Dim", "Raised", "Line", "Hover", "Accent"];
+    void Paint(bool white, double? behind)
+    {
+        var ink = white ? Colors.White : Color.FromRgb(16, 20, 30); void Set(string key, byte alpha) { var b = new SolidColorBrush(Color.FromArgb(alpha, ink.R, ink.G, ink.B)); b.Freeze(); plate.Resources[key] = b; }
+        Set("Text", 255); Set("Dim", 205); Set("Raised", 56); Set("Line", 60); Set("Hover", 44);
+        // El color de acento se queda si se distingue del fondo; si no, se usa el del texto.
+        var a = ((SolidColorBrush)Application.Current.Resources["Accent"]).Color; if (behind is { } l && Legibility.Contrast(Legibility.Luminance(a.R, a.G, a.B), l) < 2) Set("Accent", 255); else plate.Resources.Remove("Accent");
+        plate.Child.Effect = Settings.Glow == TextGlow.None ? null : new DropShadowEffect { Color = white ? Colors.Black : Colors.White, BlurRadius = Settings.Glow == TextGlow.Strong ? 7 : 14, ShadowDepth = Settings.Glow == TextGlow.Strong ? 0 : 1, Opacity = Settings.Glow == TextGlow.Strong ? 1 : 0.55 };
     }
 
     static ControlTemplate GripTemplate()
@@ -78,7 +98,7 @@ public sealed class WidgetWindow : Window
         void Times(double k) => Resize((int)Math.Round(kind.Cols * k), (int)Math.Round(kind.Rows * k));
         var m = Make.Menu(
             Make.Sub("Tamaño", "\uE740", Make.Item("Pequeño", () => Times(0.7)), Make.Item("Normal", () => Times(1)), Make.Item("Grande", () => Times(1.4)), Make.Item("Enorme", () => Times(2)), new Separator(), Make.Item("También: esquina inferior derecha", enabled: false), Make.Item("O Ctrl y la rueda del ratón", enabled: false)),
-            Make.Item("Sin fondo", () => Change(() => Settings.Plain ^= true), check: Settings.Plain), new Separator(),
+            Make.Item("Personalizar…", () => CustomizeWindow.Show(Settings, Caption), "\uE9E9"), Make.Item("Sin fondo", () => Change(() => Settings.Plain ^= true), check: Settings.Plain), new Separator(),
             Make.Sub("Ordenar los widgets", "\uE8CB", Make.Item("En columna a la derecha", () => WidgetLayout.Arrange(WidgetSide.Right)), Make.Item("En columna a la izquierda", () => WidgetLayout.Arrange(WidgetSide.Left)), Make.Item("En fila arriba", () => WidgetLayout.Arrange(WidgetSide.Top))),
             Make.Sub("Añadir", "\uE710", [.. Widgets.AddItems()]),
             Make.Item("Bloquear posición y tamaño", () => { App.Settings.LockWidgets ^= true; App.SaveSettings(); }, check: App.Settings.LockWidgets),
@@ -103,7 +123,7 @@ public sealed class WidgetWindow : Window
         if (kind.Type == "apps")
         {
             int at = 0; m.Items.Insert(at++, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));
-            foreach (var i in Groups.LayoutItems(Settings)) m.Items.Insert(at++, i); m.Items.Insert(at, new Separator());
+            m.Items.Insert(at, new Separator());
         }
         return m;
     }
@@ -119,6 +139,7 @@ public sealed class WidgetWindow : Window
     public async void Place(bool animate)
     {
         int mine = ++run; var to = WidgetLayout.Pixels(Settings); var from = Bounds(); if (from == to) return;
+        if (Settings.Plain && Settings.Ink == TextInk.Auto) Dress(); // en el sitio nuevo el fondo puede ser otro
         if (animate && App.Settings.Animations && IsLoaded)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();

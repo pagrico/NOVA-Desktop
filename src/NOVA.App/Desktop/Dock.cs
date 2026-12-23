@@ -254,11 +254,11 @@ public sealed class DockWindow : Window
     static ContextMenu MenuOf(Slot s) => Make.Menu(
         Make.Item(s.App is null ? "Abrir" : "Ir a la ventana", () => Click(s, false), "\uE8A7"),
         s.App is { Windows.Count: > 1 } ? Make.Sub("Ventanas", "\uE737", [.. s.App.Windows.Select(h => Make.Item(Native.Title(h) is { Length: > 60 } t ? t[..58] + "…" : Native.Title(h), () => WindowTracker.Focus(h)))]) : null,
-        s.App is not null ? Make.Item("Abrir otra ventana", () => Click(s, true), "\uE78B") : null,
+        s.App is not null && !s.Path.StartsWith("nova:") ? Make.Item("Abrir otra ventana", () => Click(s, true), "\uE78B") : null,
         s.Path.StartsWith("nova:") || s.Path.StartsWith("shell:") ? null : Make.Item("Mostrar en NOVA Files", () => App.OpenFiles(s.Path), "\uE8DA"), new Separator(),
         s.Pinned is null ? Make.Item("Mantener en el dock", () => App.PinToDock(s.Path, s.Name), "\uE718") : Make.Item("Quitar del dock", () => { S.Items.Remove(s.Pinned); Changed(); }, "\uE77A"),
         s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); App.Dock?.Stay(); }, "\uE711") : null,
-        s.App is not null ? Make.Item("Finalizar tarea", () => { Tasks.End(s.App); App.Dock?.Stay(); }, "\uE74D") : null, new Separator(),
+        s.App is not null && !s.Path.StartsWith("nova:") ? Make.Item("Finalizar tarea", () => { Tasks.End(s.App); App.Dock?.Stay(); }, "\uE74D") : null, new Separator(),
         Make.Item("Ajustes del dock…", () => App.ShowSettings("Dock"), "\uE713"));
 
     void OnDrop(object sender, DragEventArgs e)

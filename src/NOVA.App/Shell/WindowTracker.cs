@@ -28,7 +28,14 @@ static class WindowTracker
         {
             if (!IsAppWindow(h)) return true;
             Native.GetWindowThreadProcessId(h, out var pid);
-            if (pid == me || Native.ProcessPath(pid) is not { } exe) return true;
+            if (Native.ProcessPath(pid) is not { } exe) return true;
+            if (pid == me)
+            {
+                // Las de NOVA también van al dock: sin barra de Windows, una minimizada no tendría otra forma de volver.
+                if (!Ui.NovaWindow.Opened.TryGetValue(h, out var own)) return true;
+                if (!apps.TryGetValue(own, out var nova)) apps[own] = nova = new(own, exe, null, own == "nova:settings" ? "Ajustes de NOVA" : "NOVA Files", []);
+                nova.Windows.Add(h); return true;
+            }
             // Las apps de la Tienda comparten ApplicationFrameHost: solo las distingue su identificador.
             bool store = Path.GetFileName(exe).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
             var id = AppId(h);

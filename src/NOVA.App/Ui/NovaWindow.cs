@@ -13,12 +13,17 @@ public class NovaWindow : Window
     public static readonly DependencyProperty TitleContentProperty = DependencyProperty.Register(nameof(TitleContent), typeof(object), typeof(NovaWindow));
     public object? TitleContent { get => GetValue(TitleContentProperty); set => SetValue(TitleContentProperty, value); }
 
+    /// <summary>Ventanas abiertas y con qué botón del dock van. Se consulta desde otros hilos.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<nint, string> Opened = new();
+    /// <summary>Lo que no son Ajustes sale de NOVA Files: comparar, duplicados, ordenar…</summary>
+    protected virtual string DockId => "nova:files";
+
     public NovaWindow()
     {
         SetResourceReference(StyleProperty, typeof(NovaWindow));
         Theme.Changed += Decorate;
         Closed += (_, _) => Theme.Changed -= Decorate;
-        SourceInitialized += (_, _) => { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!.CompositionTarget.BackgroundColor = Colors.Transparent; Decorate(); };
+        SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; Opened[h] = DockId; Closed += (_, _) => Opened.TryRemove(h, out _); HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!.CompositionTarget.BackgroundColor = Colors.Transparent; Decorate(); };
     }
 
     /// <summary>Ventana secundaria sencilla: título a la izquierda y Esc para cerrar.</summary>
@@ -33,6 +38,7 @@ public class NovaWindow : Window
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        if (Owner is not null) ((Button)GetTemplateChild("PART_Min")).Visibility = Visibility.Collapsed; // depende de otra ventana: no tiene sitio en el dock
         ((Button)GetTemplateChild("PART_Min")).Click += (_, _) => WindowState = WindowState.Minimized;
         ((Button)GetTemplateChild("PART_Max")).Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         ((Button)GetTemplateChild("PART_Close")).Click += (_, _) => Close();

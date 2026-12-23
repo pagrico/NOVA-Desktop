@@ -161,13 +161,13 @@ public partial class App : Application
     {
         var w = Current.Windows.OfType<FilesWindow>().FirstOrDefault(w => w.IsVisible);
         if (w is null) { w = new FilesWindow(path); w.Show(); } else if (path is not null) w.AddTab(path);
-        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
-        w.Activate(); Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(w).Handle);
+        Front(w);
     }
+    static void Front(Window w) { w.Activate(); WindowTracker.Focus(new System.Windows.Interop.WindowInteropHelper(w).Handle); }
     public static void ShowSettings(string page = "Escritorio")
     {
         if (settingsWindow is null) { settingsWindow = new(); settingsWindow.Closed += (_, _) => settingsWindow = null; settingsWindow.Show(); }
-        settingsWindow.Open(page); settingsWindow.Activate();
+        settingsWindow.Open(page); Front(settingsWindow);
     }
     public static void ToggleQuick(string text = "") => (quick ??= new()).Toggle(text);
 

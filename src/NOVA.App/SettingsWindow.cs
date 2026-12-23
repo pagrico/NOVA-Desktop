@@ -21,6 +21,7 @@ public sealed class SettingsWindow : NovaWindow
     readonly (string Name, string Glyph, Func<UIElement> Build)[] pages;
     string current = "";
 
+    protected override string DockId => "nova:settings";
     public SettingsWindow() : base("Ajustes de NOVA", 980, 700)
     {
         Icon = App.IconImage;

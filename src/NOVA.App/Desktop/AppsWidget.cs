@@ -146,6 +146,7 @@ static class Groups
 /// <summary>Lista de todo lo instalado con casillas para elegir qué va en un grupo.</summary>
 sealed class AppPicker : NovaWindow
 {
+    protected override string DockId => "nova:settings";
     public AppPicker(string group) : base("Aplicaciones de " + group, 460, 620)
     {
         Icon = App.IconImage;

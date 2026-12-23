@@ -245,6 +245,7 @@ public sealed class SettingsWindow : NovaWindow
                 }
                 bar.Visibility = Visibility.Visible; await Updates.InstallAsync(p => Dispatcher.BeginInvoke(() => { bar.Value = p; state.Text = p < 100 ? $"Descargando… {p} %" : "Instalando y reiniciando…"; }));
             }
+            catch (Velopack.Exceptions.ChecksumFailedException ex) { Log.Error("Actualización", ex); state.Text = "La descarga llegó dañada o alterada y se ha descartado. Tu versión actual sigue intacta; vuelve a intentarlo."; }
             catch (Exception ex) { Log.Error("Actualización", ex); state.Text = "No se ha podido actualizar. Tu versión actual sigue intacta. " + ex.Message; }
             finally { go.IsEnabled = true; }
         }, "Primary", "\uE895");

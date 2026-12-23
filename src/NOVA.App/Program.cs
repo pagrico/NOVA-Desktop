@@ -29,7 +29,7 @@ static class Program
 
     static void Send(string id, string[] args)
     {
-        try { using var pipe = new NamedPipeClientStream(".", id, PipeDirection.Out, PipeOptions.CurrentUserOnly); pipe.Connect(2000); using var w = new StreamWriter(pipe); w.Write(args.FirstOrDefault(a => !a.StartsWith("--")) ?? ""); }
+        try { using var pipe = new NamedPipeClientStream(".", id, PipeDirection.Out, PipeOptions.CurrentUserOnly); pipe.Connect(2000); using var w = new StreamWriter(pipe); w.Write(args.FirstOrDefault() ?? ""); }
         catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException) { Log.Error("Segunda instancia", ex); }
     }
 
@@ -41,7 +41,7 @@ static class Program
             {
                 await using var pipe = new NamedPipeServerStream(id, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync(); using var r = new StreamReader(pipe); var path = await r.ReadToEndAsync();
-                _ = app.Dispatcher.BeginInvoke(() => App.OpenFiles(path.Length > 0 ? path : null));
+                _ = app.Dispatcher.BeginInvoke(() => App.OpenArgument(path));
             }
             catch (IOException ex) { Log.Error("Canal entre instancias", ex); await Task.Delay(1000); }
         }

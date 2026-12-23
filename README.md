@@ -1,0 +1,52 @@
+# NOVA Desktop
+
+Un escritorio de Windows ordenado y a tu gusto, con un explorador de archivos rápido que abre los comprimidos como si fueran carpetas.
+
+![Explorador](docs/img/explorador.png)
+
+## Instalar
+
+1. Descarga **NOVA.Desktop-win-Setup.exe** desde [la última versión](https://github.com/pagrico/NOVA-Desktop/releases/latest).
+2. Ábrelo. No pide permisos de administrador.
+
+El instalador no está firmado con un certificado de pago, así que Windows puede avisar: *Más información → Ejecutar de todas formas*. Funciona en Windows 10 (2004 o posterior) y 11, de 64 bits.
+
+**Actualizar:** Ajustes → Actualizar → *Actualizar ahora*. Solo descarga lo que ha cambiado, comprueba su huella SHA-256 y conserva tu configuración.
+
+## Qué incluye
+
+**Escritorio.** Dock con ampliación, ocultación inteligente y aplicaciones abiertas. Diez widgets: reloj, calendario, tiempo, notas, tareas, pomodoro, sistema, red, discos y multimedia. Fondos dibujados a la resolución de cada monitor, u obtenidos de tu propia carpeta con rotación. Ocho temas, color de acento, redondeo y transparencia.
+
+**Espacios de trabajo.** Personal, Trabajo, Gaming, Minimal y los que guardes tú. Pueden activarse solos al abrir una aplicación.
+
+**NOVA Files.** Pestañas, dos paneles, vista previa (código, Markdown, imágenes, comprimidos…), galería, búsqueda con filtros, renombrado en lote, duplicados, mapa de espacio, comparación de carpetas y deshacer.
+
+**Comprimidos.** Entra en ZIP, 7Z, RAR, TAR, GZ, BZ2 y XZ sin extraer. Crea ZIP, TAR.GZ y 7Z. Protegido frente a rutas maliciosas y bombas de descompresión.
+
+**Lanzador.** Aplicaciones, archivos, cálculos, web, acciones de Windows e historial del portapapeles, desde un atajo de teclado.
+
+![Bienvenida](docs/img/bienvenida.png)
+![Apariencia](docs/img/apariencia.png)
+
+## Buscar con filtros
+
+`informe ext:pdf tamaño:>5mb fecha:7d` · `tipo:imagen` · `contenido:"presupuesto"` · `*.cs` · `"frase exacta"` · escribe y se filtra la carpeta; pulsa Intro para buscar en las subcarpetas.
+
+## Privacidad
+
+Sin cuentas ni telemetría. NOVA solo se conecta a GitHub para buscar actualizaciones (se puede desactivar) y a open-meteo.com si escribes una ciudad para el tiempo. El historial del portapapeles vive solo en memoria.
+
+NOVA no sustituye archivos de Windows. *Ajustes → Escritorio → Volver a mi escritorio original* devuelve fondo, iconos y barra de tareas a como estaban; desinstalar también.
+
+## Desarrollo
+
+Con el SDK de .NET 10:
+
+```powershell
+dotnet run --project src/NOVA.App      # ejecutar
+dotnet run --project tests/NOVA.Tests  # pruebas
+```
+
+**Publicar una versión:** doble clic en `publicar.cmd` y escribe qué ha cambiado. GitHub pasa las pruebas, crea el instalador y lo publica; quien tenga NOVA instalado verá la actualización.
+
+Más detalle en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). Licencias de terceros en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

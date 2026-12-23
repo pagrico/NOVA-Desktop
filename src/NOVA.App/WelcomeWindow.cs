@@ -23,7 +23,7 @@ public sealed class WelcomeWindow : NovaWindow
             {
                 var art = new Border { Width = 180, Height = 108, CornerRadius = new(12) }.Res(Border.BackgroundProperty, "Raised"); _ = Thumb(art, w.Look.Wallpaper.Style);
                 var text = Make.Text(about.GetValueOrDefault(w.Name, ""), 12, dim: true, wrap: true); text.Width = 180; text.Height = 34;
-                var b = Make.Button(w.Name, () => { chosen = w.Name; Draw(); }, ""); b.Padding = new(8); b.Margin = new(4); b.BorderThickness = new(1.5); if (w.Name == chosen) b.Res(BorderBrushProperty, "Accent"); b.Content = Make.Column(6, art, Make.Text(w.Name, 14.5, bold: true), text); cards.Children.Add(b);
+                var b = Make.Button(w.Name, () => { chosen = w.Name; Draw(); }, ""); b.Padding = new(8); b.Margin = new(4); b.BorderThickness = new(1.5); b.Res(BorderBrushProperty, w.Name == chosen ? "Accent" : "Line"); b.Content = Make.Column(6, art, Make.Text(w.Name, 14.5, bold: true), text); cards.Children.Add(b);
             }
         }
         Draw();
@@ -40,8 +40,9 @@ public sealed class WelcomeWindow : NovaWindow
             s.FirstRun = false; App.SaveSettings(); App.ApplyDesktop(); _ = Wallpapers.ApplyAsync(s.Look.Wallpaper);
             Close(); App.OpenFiles(null);
         }, "Primary");
-        go.HorizontalAlignment = HorizontalAlignment.Center; go.Padding = new(44, 11, 44, 11); go.Margin = new(0, 22, 0, 24);
-        Content = Make.Scroll(Make.Column(0, title, sub, cards, options, go));
+        go.HorizontalAlignment = HorizontalAlignment.Center; go.Padding = new(44, 11, 44, 11);
+        go.Margin = new(0, 20, 0, 10); var keys = Make.Text($"Buscar cualquier cosa: {s.Hotkey}      Abrir el explorador: {s.FilesHotkey}", 12.5, dim: true); keys.HorizontalAlignment = HorizontalAlignment.Center; keys.Margin = new(0, 0, 0, 20);
+        Content = Make.Scroll(Make.Column(0, title, sub, cards, options, go, keys));
         static async Task Thumb(Border host, string style) { var i = await Task.Run(() => Wallpapers.Render(Wallpapers.Styles.First(x => x.Name == style), 360, 216, 7)); host.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }; }
     }
 }

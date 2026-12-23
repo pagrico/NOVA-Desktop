@@ -18,7 +18,7 @@ static class Updates
     public static string CurrentVersion => Manager.CurrentVersion?.ToString() ?? typeof(Updates).Assembly.GetName().Version!.ToString(3);
     public static bool CanUpdate => Manager.IsInstalled;
     public static string? Available => found?.TargetFullRelease.Version.ToString();
-    public static string Notes => found?.TargetFullRelease.NotesMarkdown ?? "";
+    public static string Notes => (found?.TargetFullRelease.NotesMarkdown ?? "").Replace("## ", "").Replace("- ", "•  ").Trim();
 
     /// <returns>null si ya está al día. Lanza si no hay conexión.</returns>
     public static async Task<string?> CheckAsync() { if (!CanUpdate) return null; var next = await Manager.CheckForUpdatesAsync(); if (next?.TargetFullRelease.Version != found?.TargetFullRelease.Version) downloaded = false; found = next; return Available; }

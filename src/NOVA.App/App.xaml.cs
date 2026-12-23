@@ -50,8 +50,7 @@ public partial class App : Application
         else
         {
             ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper);
-            var path = Arguments.FirstOrDefault(a => !a.StartsWith("--"));
-            if (path is not null || !Arguments.Contains("--background")) OpenFiles(path);
+            OpenArgument(Arguments.FirstOrDefault() ?? "");
         }
         Later(4, () => { _ = Quick.Index.RefreshAsync(); _ = Updates.CheckQuietlyAsync(); });
         var daily = new DispatcherTimer(TimeSpan.FromHours(24), DispatcherPriority.Background, (_, _) => _ = Updates.CheckQuietlyAsync(), Dispatcher); daily.Start();
@@ -144,6 +143,9 @@ public partial class App : Application
 
     // ---------- Ventanas ----------
 
+    /// <summary>Lo que se pide al ejecutar NOVA.exe: una ruta, --settings, --background o nada.</summary>
+    internal static void OpenArgument(string argument) { if (argument == "--settings") ShowSettings(); else if (argument != "--background") OpenFiles(argument.Length > 0 ? argument : null); }
+
     public static void OpenFiles(string? path)
     {
         var w = Current.Windows.OfType<FilesWindow>().FirstOrDefault(w => w.IsVisible);
@@ -161,6 +163,8 @@ public partial class App : Application
     /// <param name="owner">Si no es null, avisa de los atajos que ya usa otro programa.</param>
     public static void RegisterHotkeys(Window? owner)
     {
+        // Primer arranque: si otro programa ya usa el atajo, se elige el primero que esté libre.
+        if (Settings.FirstRun) Settings.Hotkey = new[] { Settings.Hotkey, "Ctrl+Alt+Space", "Alt+Q", "Ctrl+Alt+N" }.FirstOrDefault(h => Hub.SetHotkey(1, h, () => ToggleQuick())) ?? Settings.Hotkey;
         var bad = new List<string>();
         if (!Hub.SetHotkey(1, Settings.Hotkey, () => ToggleQuick())) bad.Add(Settings.Hotkey);
         if (!Hub.SetHotkey(2, Settings.FilesHotkey, () => OpenFiles(null))) bad.Add(Settings.FilesHotkey);

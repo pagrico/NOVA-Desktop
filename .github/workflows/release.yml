@@ -1,0 +1,39 @@
+# Al subir una etiqueta v1.2.3: pruebas, instalador, diferencia con la versión anterior y publicación.
+name: Publicar versión
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+      REPO: https://github.com/${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Pruebas
+        run: dotnet run -c Release --project tests/NOVA.Tests
+      - name: Compilar
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "Etiqueta no válida: $env:TAG" }
+          "VERSION=$($env:TAG.Substring(1))" >> $env:GITHUB_ENV
+          dotnet publish src/NOVA.App -c Release -r win-x64 --self-contained -p:PublishReadyToRun=true -p:DebugType=none -p:Version=$($env:TAG.Substring(1)) -o dist/app
+          git log -1 --format=%B | Where-Object { $_ -notmatch '^Co-Authored-By' } | Set-Content dist/notas.md
+      - name: Versión anterior (para generar solo las diferencias)
+        run: |
+          dotnet tool restore
+          if (gh release list --limit 1) { dotnet vpk download github --repoUrl $env:REPO --token $env:GH_TOKEN -o dist/releases } else { 'Primera versión: no hay anterior.' }
+      - name: Instalador
+        run: dotnet vpk pack --packId NOVA.Desktop --packTitle "NOVA Desktop" --packAuthors pagrico --packVersion $env:VERSION --packDir dist/app --mainExe NOVA.exe --icon src/NOVA.App/nova.ico --shortcuts StartMenuRoot --runtime win-x64 --releaseNotes dist/notas.md -o dist/releases
+      - name: Publicar
+        run: dotnet vpk upload github --repoUrl $env:REPO --token $env:GH_TOKEN --publish --releaseName "NOVA Desktop $env:VERSION" --tag $env:TAG -o dist/releases

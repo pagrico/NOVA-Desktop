@@ -70,7 +70,8 @@ static class DesktopShell
         {
             var path = w.GetWallpaper(id);
             if (!File.Exists(path)) continue;
-            // Copia propia: Windows reutiliza TranscodedWallpaper y pisaría el original.
+            // Windows reutiliza su TranscodedWallpaper y lo pisaría: solo en ese caso hace falta una copia propia.
+            if (!path.Contains(@"\Microsoft\Windows\Themes\", StringComparison.OrdinalIgnoreCase)) { map[id] = path; continue; }
             var copy = Path.Combine(AppPaths.Data, "original", $"fondo-{n++}{(Path.HasExtension(path) ? Path.GetExtension(path) : ".jpg")}");
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             File.Copy(path, copy, true);

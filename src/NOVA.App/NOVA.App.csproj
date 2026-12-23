@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>Nova.App</RootNamespace>
+    <AssemblyName>NOVA</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>nova.ico</ApplicationIcon>
+    <StartupObject>Nova.App.Program</StartupObject>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Resource Include="nova.ico" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <ProjectReference Include="..\NOVA.Core\NOVA.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,171 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Nova.Core;
+
+public enum DockEdge { Bottom, Top, Left, Right }
+public enum DockHide { Never, Smart, Always }
+public enum FileView { Details, Compact, Icons, Gallery }
+public enum WallpaperMode { None, Generated, Image, Folder }
+
+public sealed class DockItem
+{
+    public string Path { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool Separator { get; set; }
+}
+
+public sealed class DockSettings
+{
+    public bool Enabled { get; set; } = true;
+    public DockEdge Edge { get; set; } = DockEdge.Bottom;
+    public double IconSize { get; set; } = 48;
+    public double Magnify { get; set; } = 1.35;
+    public double Opacity { get; set; } = 0.72;
+    public double Margin { get; set; } = 10;
+    public DockHide Hide { get; set; } = DockHide.Smart;
+    public bool ShowRunning { get; set; } = true;
+    public bool ShowLabels { get; set; } = true;
+    public int Monitor { get; set; }
+    public List<DockItem> Items { get; set; } = [];
+}
+
+public sealed class WidgetSettings
+{
+    public string Type { get; set; } = "";
+    public bool Enabled { get; set; }
+    public double X { get; set; } = double.NaN;
+    public double Y { get; set; } = double.NaN;
+    public double Scale { get; set; } = 1;
+}
+
+public sealed class WallpaperSettings
+{
+    public WallpaperMode Mode { get; set; }
+    public string Path { get; set; } = "";
+    public string Style { get; set; } = "Aurora";
+    public int RotateMinutes { get; set; }
+    public bool DifferentPerMonitor { get; set; }
+}
+
+/// <summary>Todo lo que cambia al pasar de un espacio de trabajo a otro.</summary>
+public sealed class Look
+{
+    public string Theme { get; set; } = "Minimal Dark";
+    public string Accent { get; set; } = "#7C8CFF";
+    /// <summary>Color de fondo del tema Custom.</summary>
+    public string CustomBackground { get; set; } = "#14161C";
+    public double CornerRadius { get; set; } = 14;
+    public double WidgetOpacity { get; set; } = 0.6;
+    public bool HideDesktopIcons { get; set; }
+    public bool AutoHideTaskbar { get; set; }
+    public DockSettings Dock { get; set; } = new();
+    public List<WidgetSettings> Widgets { get; set; } = [];
+    public WallpaperSettings Wallpaper { get; set; } = new();
+}
+
+public sealed class Workspace
+{
+    public string Name { get; set; } = "";
+    /// <summary>Procesos (sin .exe) que activan este espacio al abrirse.</summary>
+    public List<string> TriggerApps { get; set; } = [];
+    public Look Look { get; set; } = new();
+}
+
+public sealed class OrganizeRule
+{
+    public string Extensions { get; set; } = "";
+    public string Destination { get; set; } = "";
+}
+
+public sealed class TodoItem
+{
+    public string Text { get; set; } = "";
+    public bool Done { get; set; }
+}
+
+public sealed class FilesSettings
+{
+    public bool ShowHidden { get; set; }
+    public bool ShowExtensions { get; set; } = true;
+    public bool ShowPreview { get; set; } = true;
+    public bool RestoreSession { get; set; } = true;
+    public bool OpenArchivesAsFolders { get; set; } = true;
+    public FileView View { get; set; } = FileView.Details;
+    public List<string> Favorites { get; set; } = [];
+    public List<string> Recent { get; set; } = [];
+    public List<string> Session { get; set; } = [];
+    public List<string> Searches { get; set; } = [];
+}
+
+public sealed class Settings
+{
+    public bool FirstRun { get; set; } = true;
+    public string ActiveWorkspace { get; set; } = "Personal";
+    public string Hotkey { get; set; } = "Alt+Space";
+    public string FilesHotkey { get; set; } = "Win+Shift+E";
+    public bool Animations { get; set; } = true;
+    public bool StartWithWindows { get; set; }
+    public bool CheckUpdates { get; set; } = true;
+    public bool LockWidgets { get; set; }
+    public bool ClipboardHistory { get; set; } = true;
+    public bool AutoOrganizeDownloads { get; set; }
+    public int MonitorSeconds { get; set; } = 2;
+    public string WeatherCity { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public List<TodoItem> Todos { get; set; } = [];
+    public int PomodoroMinutes { get; set; } = 25;
+    public FilesSettings Files { get; set; } = new();
+    public Look Look { get; set; } = new();
+    public List<Workspace> Workspaces { get; set; } = [];
+    public List<OrganizeRule> Rules { get; set; } = [];
+    public Dictionary<string, int> Usage { get; set; } = [];
+    /// <summary>Fondo de cada monitor antes de que NOVA lo cambiara, para poder restaurarlo.</summary>
+    public Dictionary<string, string>? OriginalWallpapers { get; set; }
+    public bool? OriginalIconsHidden { get; set; }
+    public bool? OriginalTaskbarAutoHide { get; set; }
+}
+
+public static class SettingsStore
+{
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+
+    public static string FilePath => Path.Combine(AppPaths.Data, "settings.json");
+
+    public static T Clone<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, Json), Json)!;
+
+    public static Settings Load(string? path = null)
+    {
+        path ??= FilePath;
+        foreach (var candidate in new[] { path, path + ".bak" })
+        {
+            if (!File.Exists(candidate)) continue;
+            try
+            {
+                if (JsonSerializer.Deserialize<Settings>(File.ReadAllText(candidate), Json) is { } s) return s;
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"Configuración ilegible: {candidate}", ex);
+                try { File.Copy(candidate, candidate + ".corrupt", true); } catch (IOException) { }
+            }
+        }
+        return new Settings();
+    }
+
+    /// <summary>Escritura atómica: un corte de luz deja la versión anterior intacta.</summary>
+    public static void Save(Settings settings, string? path = null)
+    {
+        path ??= FilePath;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(settings, Json));
+        if (File.Exists(path)) File.Replace(tmp, path, path + ".bak");
+        else File.Move(tmp, path);
+    }
+}

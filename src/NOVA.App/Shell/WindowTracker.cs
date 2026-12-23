@@ -7,12 +7,13 @@ namespace Nova.App.Shell;
 /// <param name="Launch">Ruta con la que se puede volver a abrir (exe o shell:AppsFolder\…).</param>
 public sealed record RunningApp(string Launch, string Exe, string? AppId, string Name, List<nint> Windows);
 
+[StructLayout(LayoutKind.Sequential)] struct PROPERTYKEY { public Guid fmt; public int pid; }
+[StructLayout(LayoutKind.Sequential)] struct PROPVARIANT { public ushort vt; public ushort r1, r2, r3; public nint p; public nint p2; }
+[ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPropertyStore { uint GetCount(); void GetAt(uint i, out PROPERTYKEY k); void GetValue(in PROPERTYKEY k, out PROPVARIANT v); }
+
 static class WindowTracker
 {
-    [StructLayout(LayoutKind.Sequential)] struct PROPERTYKEY { public Guid fmt; public int pid; }
-    [StructLayout(LayoutKind.Sequential)] struct PROPVARIANT { public ushort vt; public ushort r1, r2, r3; public nint p; public nint p2; }
-    [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IPropertyStore { uint GetCount(); void GetAt(uint i, out PROPERTYKEY k); void GetValue(in PROPERTYKEY k, out PROPVARIANT v); }
     [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(nint h, in Guid riid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore s);
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT v);
     [DllImport("user32.dll")] static extern nint GetWindow(nint h, uint cmd);
@@ -51,20 +52,24 @@ static class WindowTracker
         return Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) != 0 || cloaked == 0;
     }
 
+    public static string? Text(IPropertyStore store, Guid format, int id)
+    {
+        store.GetValue(new PROPERTYKEY { fmt = format, pid = id }, out var v);
+        var s = v.vt == 31 ? Marshal.PtrToStringUni(v.p) : null;
+        PropVariantClear(ref v);
+        return s;
+    }
+
     static string? AppId(nint h)
     {
         if (SHGetPropertyStoreForWindow(h, typeof(IPropertyStore).GUID, out var store) != 0) return null;
-        try
-        {
-            store.GetValue(new PROPERTYKEY { fmt = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 }, out var v);
-            var s = v.vt == 31 ? Marshal.PtrToStringUni(v.p) : null;
-            PropVariantClear(ref v);
-            return s;
-        }
+        try { return Text(store, new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5); }
         finally { Marshal.ReleaseComObject(store); }
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(nint process, ref int length, System.Text.StringBuilder id);
+    /// <summary>Con qué abrirla y de dónde sacar nombre e icono: las empaquetadas solo responden por su identificador.</summary>
+    public static string LaunchOf(uint pid, string exe) => exe.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) && PackagedId(pid) is { } id ? @"shell:AppsFolder\" + id : exe;
     static string? PackagedId(uint pid)
     {
         var p = Native.OpenProcess(0x1000, false, pid);
@@ -73,7 +78,7 @@ static class WindowTracker
         finally { Native.CloseHandle(p); }
     }
 
-    static string NameOf(string exe)
+    public static string NameOf(string exe)
     {
         if (Names.TryGetValue(exe, out var n)) return n;
         if (exe.StartsWith("shell:")) n = ShellOps.DisplayName(exe); else try { n = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { }
@@ -85,7 +90,11 @@ static class WindowTracker
         var front = Native.GetForegroundWindow();
         int at = app.Windows.IndexOf(front);
         if (at >= 0 && app.Windows.Count == 1) { Native.ShowWindow(front, 6); return; } // otro clic minimiza, como la barra de tareas
-        var h = app.Windows[(at + 1) % app.Windows.Count];
+        Focus(app.Windows[(at + 1) % app.Windows.Count]);
+    }
+
+    public static void Focus(nint h)
+    {
         if (Native.IsIconic(h)) Native.ShowWindow(h, 9);
         Native.SetForegroundWindow(h);
     }

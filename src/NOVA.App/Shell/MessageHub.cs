@@ -11,14 +11,19 @@ sealed class MessageHub
     readonly HwndSource source = new(new HwndSourceParameters("NOVA") { Width = 0, Height = 0, WindowStyle = 0 });
     readonly Dictionary<int, Action> hotkeys = [];
     readonly int taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
+    readonly int shellHook = Native.RegisterWindowMessage("SHELLHOOK");
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool RegisterShellHookWindow(nint h);
     readonly Native.WinEventProc foregroundProc; // referencia viva: si la recoge el GC, Windows llama a memoria liberada
 
     public event Action? ClipboardChanged, DrivesChanged, DisplayChanged, ExplorerRestarted, ForegroundChanged;
+    /// <summary>Una ventana pide atención (parpadeo en la barra de Windows).</summary>
+    public event Action<nint>? Flashed;
 
     public MessageHub()
     {
         source.AddHook(Hook);
         Native.AddClipboardFormatListener(source.Handle);
+        RegisterShellHookWindow(source.Handle);
         var dispatcher = Dispatcher.CurrentDispatcher;
         foregroundProc = (_, _, _, _, _, _, _) => dispatcher.BeginInvoke(DispatcherPriority.Background, () => ForegroundChanged?.Invoke());
         Native.SetWinEventHook(3, 3, 0, foregroundProc, 0, 0, 0);
@@ -58,6 +63,7 @@ sealed class MessageHub
         else if (msg == Native.WM_CLIPBOARDUPDATE) ClipboardChanged?.Invoke();
         else if (msg == Native.WM_DEVICECHANGE && w is 0x8000 or 0x8004 && msg == Native.WM_DEVICECHANGE) DrivesChanged?.Invoke();
         else if (msg == Native.WM_DISPLAYCHANGE) DisplayChanged?.Invoke();
+        else if (msg == shellHook && w == 0x8006) Flashed?.Invoke(l);
         else if (msg == taskbarCreated) ExplorerRestarted?.Invoke();
         return 0;
     }

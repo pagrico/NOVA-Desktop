@@ -19,12 +19,13 @@ static class Index
     const int MaxFiles = 150_000;
     public static IReadOnlyList<IndexedApp> Apps { get; private set; } = [];
     public static IReadOnlyList<IndexedFile> Files { get; private set; } = [];
+    public static event Action? AppsRead;
     static DateTime built; static int busy;
 
     public static async Task RefreshAsync()
     {
         if (DateTime.Now - built < TimeSpan.FromMinutes(10) || Interlocked.Exchange(ref busy, 1) == 1) return;
-        try { Apps = await Sta.Run(ReadApps); Files = await Task.Run(ReadFiles); built = DateTime.Now; }
+        try { Apps = await Sta.Run(ReadApps); AppsRead?.Invoke(); Files = await Task.Run(ReadFiles); built = DateTime.Now; }
         catch (Exception ex) { Log.Error("Índice del lanzador", ex); }
         finally { busy = 0; }
     }

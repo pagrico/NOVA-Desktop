@@ -23,7 +23,7 @@ public partial class App : Application
 
     static readonly List<WidgetWindow> Widgets = [];
     static System.Windows.Forms.NotifyIcon? tray; static Action? onBalloon;
-    static QuickWindow? quick; static SettingsWindow? settingsWindow;
+    static QuickWindow? quick; static ControlCenter? center; static SettingsWindow? settingsWindow;
     static DispatcherTimer? saveTimer, triggerTimer; static FileSystemWatcher? downloads; static DispatcherTimer? downloadsTimer;
     internal string[] Arguments = [];
 
@@ -60,7 +60,7 @@ public partial class App : Application
 
     static void CleanTemp() { try { if (Directory.Exists(AppPaths.Temp)) Directory.Delete(AppPaths.Temp, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
 
-    protected override void OnExit(ExitEventArgs e) { FlushSettings(); tray?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e) { WinKey.Stop(); FlushSettings(); tray?.Dispose(); base.OnExit(e); }
 
     // ---------- Ajustes ----------
 
@@ -91,7 +91,11 @@ public partial class App : Application
         Settings.OriginalIconsHidden ??= DesktopShell.IconsHidden; Settings.OriginalTaskbarAutoHide ??= DesktopShell.TaskbarAutoHide;
         DesktopShell.IconsHidden = look.HideDesktopIcons;
         // Solo se cambia la barra si se pide, o para devolverla a como estaba.
-        DesktopShell.TaskbarAutoHide = look.AutoHideTaskbar || Settings.OriginalTaskbarAutoHide == true;
+        bool replace = Settings.ReplaceTaskbar && look.Dock.Enabled; // sin dock, la barra de Windows es la única forma de cambiar de ventana
+        DesktopShell.TaskbarAutoHide = replace || look.AutoHideTaskbar || Settings.OriginalTaskbarAutoHide == true;
+        if (replace) Taskbar.Hide(Settings.OriginalTaskbarAutoHide == true); else if (Taskbar.Replaced) Taskbar.Show();
+        if (replace && !Settings.TaskbarNotice) { Settings.TaskbarNotice = true; SaveSettings(); Notify("NOVA sustituye la barra de Windows", "Tecla Windows: menú de NOVA. Windows+A: audio, Bluetooth y segundo plano. Pulsa aquí para cambiarlo.", () => ShowSettings()); }
+        if (Settings.WinKeyMenu) WinKey.Start(a => Current.Dispatcher.BeginInvoke(() => { if (a == WinAction.Center) ToggleCenter(); else ToggleMenu(); })); else WinKey.Stop();
 
         if (look.Dock.Enabled && Dock is null) { Dock = new(); Dock.Closed += (_, _) => Dock = null; Dock.Show(); } else if (!look.Dock.Enabled) { Dock?.Close(); Dock = null; } else Dock?.Rebuild();
 
@@ -125,6 +129,7 @@ public partial class App : Application
         Wallpapers.Stop();
         var l = Settings.Look; l.Dock.Enabled = false; foreach (var w in l.Widgets) w.Enabled = false;
         l.HideDesktopIcons = Settings.OriginalIconsHidden ?? false; l.AutoHideTaskbar = Settings.OriginalTaskbarAutoHide ?? false; l.Wallpaper.Mode = WallpaperMode.None;
+        Settings.ReplaceTaskbar = Settings.WinKeyMenu = false;
         ApplyDesktop(); DesktopShell.RestoreWallpapers(Settings); Settings.OriginalIconsHidden = Settings.OriginalTaskbarAutoHide = null; SaveSettings();
     }
 
@@ -133,7 +138,7 @@ public partial class App : Application
     {
         try
         {
-            var s = SettingsStore.Load(); DesktopShell.SetStartup(false);
+            var s = SettingsStore.Load(); DesktopShell.SetStartup(false); Taskbar.Show();
             if (s.OriginalIconsHidden is { } i) DesktopShell.IconsHidden = i;
             if (s.OriginalTaskbarAutoHide is { } t) DesktopShell.TaskbarAutoHide = t;
             DesktopShell.RestoreWallpapers(s); s.FirstRun = true; s.OriginalIconsHidden = s.OriginalTaskbarAutoHide = null; SettingsStore.Save(s);
@@ -143,8 +148,8 @@ public partial class App : Application
 
     // ---------- Ventanas ----------
 
-    /// <summary>Lo que se pide al ejecutar NOVA.exe: una ruta, --settings, --background o nada.</summary>
-    internal static void OpenArgument(string argument) { if (argument == "--settings") ShowSettings(); else if (argument != "--background") OpenFiles(argument.Length > 0 ? argument : null); }
+    /// <summary>Lo que se pide al ejecutar NOVA.exe: una ruta, --settings, --menu, --center, --background o nada.</summary>
+    internal static void OpenArgument(string argument) { if (argument == "--settings") ShowSettings(); else if (argument == "--menu") ToggleMenu(); else if (argument == "--center") ToggleCenter(); else if (argument != "--background") OpenFiles(argument.Length > 0 ? argument : null); }
 
     public static void OpenFiles(string? path)
     {
@@ -159,6 +164,11 @@ public partial class App : Application
         settingsWindow.Open(page); settingsWindow.Activate();
     }
     public static void ToggleQuick(string text = "") => (quick ??= new()).Toggle(text);
+
+    public static void ToggleMenu() { center?.Hide(); (quick ??= new()).Toggle(menu: true); }
+    public static void ToggleCenter() { quick?.Hide(); (center ??= new()).Toggle(); }
+    /// <summary>Con el menú o el centro abiertos, el dock no se esconde.</summary>
+    public static bool PanelOpen => quick is { IsVisible: true, IsMenu: true } || center is { IsVisible: true };
 
     /// <param name="owner">Si no es null, avisa de los atajos que ya usa otro programa.</param>
     public static void RegisterHotkeys(Window? owner)
@@ -185,14 +195,14 @@ public partial class App : Application
     {
         if (tray is null) return;
         var m = new System.Windows.Forms.ContextMenuStrip(); void I(string t, Action a) => m.Items.Add(t, null, (_, _) => a());
-        I("Abrir NOVA Files", () => OpenFiles(null)); I("Buscar…", () => ToggleQuick()); m.Items.Add("-");
+        I("Abrir NOVA Files", () => OpenFiles(null)); I("Buscar…", () => ToggleQuick()); if (Settings.ReplaceTaskbar) I("Mostrar la barra de Windows un momento", Taskbar.Peek); m.Items.Add("-");
         var spaces = new System.Windows.Forms.ToolStripMenuItem("Espacio de trabajo"); foreach (var w in Settings.Workspaces) { var i = new System.Windows.Forms.ToolStripMenuItem(w.Name, null, (_, _) => SwitchWorkspace(w.Name)) { Checked = w.Name == Settings.ActiveWorkspace }; spaces.DropDownItems.Add(i); } m.Items.Add(spaces);
         I("Ajustes", () => ShowSettings()); I("Buscar actualización", () => ShowSettings("Actualizar")); m.Items.Add("-"); I("Salir", Quit);
         var old = tray.ContextMenuStrip; tray.ContextMenuStrip = m; old?.Dispose();
     }
 
     /// <summary>Sin NOVA abierto no hay dock ni otra forma de llegar a los iconos: al salir se vuelven a mostrar.</summary>
-    static void Quit() { if (Settings.OriginalIconsHidden is { } i) DesktopShell.IconsHidden = i; if (Settings.OriginalTaskbarAutoHide is { } t) DesktopShell.TaskbarAutoHide = t; Current.Shutdown(); }
+    static void Quit() { Taskbar.Show(); if (Settings.OriginalIconsHidden is { } i) DesktopShell.IconsHidden = i; if (Settings.OriginalTaskbarAutoHide is { } t) DesktopShell.TaskbarAutoHide = t; Current.Shutdown(); }
 
     public static void Notify(string title, string text, Action? click = null) { onBalloon = click; tray?.ShowBalloonTip(5000, title, text, System.Windows.Forms.ToolTipIcon.None); }
 

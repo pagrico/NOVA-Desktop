@@ -16,7 +16,7 @@ using Nova.Core.Quick;
 
 namespace Nova.App.Quick;
 
-/// <summary>Lanzador: aplicaciones, archivos, cálculos, web, portapapeles y acciones de NOVA y de Windows.</summary>
+/// <summary>Lanzador: aplicaciones, archivos, cálculos, web, portapapeles y acciones de NOVA y de Windows. Con la tecla Windows es también el menú de inicio.</summary>
 public sealed class QuickWindow : Window
 {
     sealed record Result(string Title, string Subtitle, string Glyph, int Score, Action Run, string? Key = null, string? IconPath = null, string? FilePath = null, Clip? Clip = null);
@@ -27,6 +27,9 @@ public sealed class QuickWindow : Window
     readonly Border line = new() { Height = 1 };
     List<Result> results = [];
     int version;
+    readonly StartHome home; readonly Grid body = new();
+    /// <summary>Abierto como menú de inicio (abajo, con portada) en vez de como lanzador.</summary>
+    public bool IsMenu { get; private set; }
 
     public QuickWindow()
     {
@@ -37,30 +40,50 @@ public sealed class QuickWindow : Window
         var top = new DockPanel { Margin = new(22, 18, 22, 18), Children = { icon, box } };
         line.Res(Border.BackgroundProperty, "Line"); line.Margin = new(0, 0, 0, 8);
         hint.Margin = new(22, 0, 22, 12); hint.Text = "Intro abrir   ·   Ctrl+Intro ver carpeta   ·   app  file  folder  web  calc  system  clip";
-        var plate = new Border { Margin = new(24), BorderThickness = new(1), CornerRadius = new(18), Child = Make.Column(0, top, line, list, hint), Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
+        home = new(Hide); body.Children.Add(list); body.Children.Add(home);
+        var plate = new Border { Margin = new(24), BorderThickness = new(1), CornerRadius = new(18), Child = Make.Column(0, top, line, body, hint), Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
         plate.RenderTransformOrigin = new(0.5, 0.2); plate.RenderTransform = new ScaleTransform(1, 1);
         Content = plate;
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
         box.TextChanged += (_, _) => _ = UpdateAsync();
         Deactivated += (_, _) => Hide();
         PreviewKeyDown += OnKey;
-        list.PreviewMouseLeftButtonUp += (_, e) => { if (list.SelectedIndex >= 0) Run(false); };
+        bool ready = Index.Apps.Count > 0; Index.AppsRead += () => { if (!ready && IsVisible && IsMenu) home.Refresh(); ready = true; };
+        // Escribir con el foco en un icono de la portada busca igualmente.
+        PreviewTextInput += (_, e) => { if (box.IsKeyboardFocused || string.IsNullOrWhiteSpace(e.Text) || char.IsControl(e.Text[0])) return; box.Focus(); box.AppendText(e.Text); box.CaretIndex = box.Text.Length; e.Handled = true; };
+        list.ContextMenu = new();
+        list.ContextMenuOpening += (_, e) => { e.Handled = true; if (list.SelectedIndex >= 0 && results[list.SelectedIndex] is { IconPath: { } p, FilePath: null } r) StartHome.Menu(p, r.Title, Hide, null).IsOpen = true; };
+        list.PreviewMouseLeftButtonUp += (_, e) => { if (ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) is not null) Run(false); }; // no al soltar la barra de desplazamiento
     }
 
-    public void Toggle(string text = "")
+    public void Toggle(string text = "", bool menu = false)
     {
         if (IsVisible) { Hide(); return; }
-        _ = Index.RefreshAsync();
+        IsMenu = menu; hint.Visibility = menu ? Visibility.Collapsed : Visibility.Visible; body.Height = menu ? 520 : double.NaN; list.MaxHeight = menu ? 520 : 440;
+        _ = Index.RefreshAsync(); if (menu) home.Refresh();
         box.Text = text; box.CaretIndex = text.Length;
         var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         Show();
         var h = new WindowInteropHelper(this).Handle; double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        Native.SetWindowPos(h, 0, screen.Left + (int)((screen.Width - Width * dpi) / 2), screen.Top + screen.Height / 6, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER);
-        Activate(); Native.SetForegroundWindow(h); box.Focus();
+        // Primero al monitor de destino, para que el alto en píxeles use su escala.
+        Native.SetWindowPos(h, 0, screen.Left + 10, screen.Top + 10, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER);
+        ShowBody(); UpdateLayout(); dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double space = App.Settings.Look.Dock is { Enabled: true, Edge: DockEdge.Bottom } d ? d.IconSize + 34 + d.Margin : 12;
+        int top = menu ? Math.Max(screen.Top, screen.Bottom - (int)((ActualHeight - 24 + space) * dpi)) : screen.Top + screen.Height / 6;
+        Native.SetWindowPos(h, 0, screen.Left + (int)((screen.Width - Width * dpi) / 2), top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER);
+        WinKey.BringToFront(h); box.Focus();
         _ = UpdateAsync();
         if (!App.Settings.Animations) return;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; var s = (ScaleTransform)((Border)Content).RenderTransform; var a = new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(130)) { EasingFunction = ease };
         s.BeginAnimation(ScaleTransform.ScaleXProperty, a); s.BeginAnimation(ScaleTransform.ScaleYProperty, a); ((Border)Content).BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)));
+    }
+
+    void ShowBody()
+    {
+        bool front = IsMenu && box.Text.Trim().Length == 0;
+        home.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        list.Visibility = !front && results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        line.Visibility = front || results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- Resultados ----------
@@ -73,7 +96,7 @@ public sealed class QuickWindow : Window
         results = found; list.Items.Clear();
         foreach (var r in results) { var item = new ListBoxItem { Content = Row(r) }; AutomationProperties.SetName(item, $"{r.Title}, {r.Subtitle}"); list.Items.Add(item); }
         if (list.Items.Count > 0) list.SelectedIndex = 0;
-        line.Visibility = list.Visibility = results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowBody();
     }
 
     static readonly string[] Modes = ["app", "file", "folder", "web", "calc", "system", "clip"];
@@ -125,7 +148,9 @@ public sealed class QuickWindow : Window
         yield return ("Siguiente fondo", "Cambia el fondo de pantalla", "\uEB9F", "wallpaper fondo", Wallpapers.Next);
         yield return ("Historial del portapapeles", "Lo último que has copiado", "\uE8C8", "clipboard copiar", () => Ui(() => App.ToggleQuick("clip ")));
         foreach (var w in App.Settings.Workspaces) yield return ($"Espacio {w.Name}", "Cambiar de espacio de trabajo", "\uE821", "perfil workspace " + Fuzzy.Fold(w.Name), () => App.SwitchWorkspace(w.Name));
-        yield return ("Bloquear el equipo", "Windows", "\uE72E", "lock bloquear", () => Native.LockWorkStation());
+        foreach (var p in Power.All) yield return (p.Name, "Windows", p.Glyph, p.Words, p.Run);
+        yield return ("Centro de control", "Audio, Bluetooth, brillo y segundo plano", "\uE9E9", "volumen brillo bandeja iconos", () => Ui(App.ToggleCenter));
+        yield return ("Mostrar la barra de Windows un momento", "Vuelve a ocultarse a los 20 segundos", "\uE75B", "taskbar barra de tareas bandeja", Taskbar.Peek);
         yield return ("Administrador de tareas", "Windows", "\uE9D9", "task manager procesos", () => Launch.Open("taskmgr.exe"));
         yield return ("Configuración de Windows", "Windows", "\uE713", "settings ajustes", () => Launch.Open("ms-settings:"));
         yield return ("Pantalla", "Configuración de Windows", "\uE7F4", "monitor resolucion display", () => Launch.Open("ms-settings:display"));
@@ -155,7 +180,7 @@ public sealed class QuickWindow : Window
     {
         ClipboardHistory.Put(c);
         // La ventana anterior recupera el foco al ocultarse el lanzador; entonces se envía Ctrl+V.
-        _ = Task.Delay(120).ContinueWith(_ => { Native.keybd_event(0x11, 0, 0, 0); Native.keybd_event(0x56, 0, 0, 0); Native.keybd_event(0x56, 0, 2, 0); Native.keybd_event(0x11, 0, 2, 0); });
+        _ = Task.Delay(120).ContinueWith(_ => Native.Press(0x11, 0x56));
     }
 
     void Run(bool reveal)
@@ -170,6 +195,11 @@ public sealed class QuickWindow : Window
     void OnKey(object sender, KeyEventArgs e)
     {
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control; var clip = list.SelectedIndex >= 0 && list.SelectedIndex < results.Count ? results[list.SelectedIndex].Clip : null;
+        if (home.IsVisible)
+        {
+            if (e.Key is Key.Escape) Hide(); else if (e.Key is Key.Down && box.IsKeyboardFocused) home.FocusFirst(); else return;
+            e.Handled = true; return;
+        }
         switch (e.Key)
         {
             case Key.Escape: if (box.Text.Length > 0) box.Clear(); else Hide(); break;

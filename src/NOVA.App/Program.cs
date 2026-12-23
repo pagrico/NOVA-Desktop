@@ -12,6 +12,7 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--guard", var owner, var hide]) { Shell.Taskbar.Guard(int.Parse(owner), hide == "1"); return; }
         // Debe ir primero: Velopack arranca la app con argumentos propios al instalar, actualizar o desinstalar.
         VelopackApp.Build().OnBeforeUninstallFastCallback(_ => App.UndoSystemChanges()).Run();
 

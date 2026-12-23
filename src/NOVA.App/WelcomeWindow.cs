@@ -28,14 +28,15 @@ public sealed class WelcomeWindow : NovaWindow
         }
         Draw();
         CheckBox C(string t, bool on) => new() { Content = t, IsChecked = on, Margin = new(0, 5, 0, 5) };
-        var icons = C("Ocultar los iconos del escritorio (tus archivos no se mueven)", true); var wall = C("Poner su fondo de pantalla", true); var dock = C("Mostrar el dock", true); var widgets = C("Mostrar los widgets", true); var start = C("Iniciar NOVA con Windows", true);
+        var icons = C("Ocultar los iconos del escritorio (tus archivos no se mueven)", true); var wall = C("Poner su fondo de pantalla", true); var dock = C("Mostrar el dock", true); var bar = C("Usar el dock y el menú de NOVA en lugar de la barra y la tecla Windows", true); var widgets = C("Mostrar los widgets", true); var start = C("Iniciar NOVA con Windows", true);
         var title = Make.Text("Tu escritorio, en orden", 34, bold: true); title.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont"); title.HorizontalAlignment = HorizontalAlignment.Center;
         var sub = Make.Text("Elige por dónde empezar. Todo se puede cambiar o deshacer después.", 14, dim: true); sub.HorizontalAlignment = HorizontalAlignment.Center; sub.Margin = new(0, 8, 0, 0);
-        var options = Make.Column(0, icons, wall, dock, widgets, start); options.HorizontalAlignment = HorizontalAlignment.Center;
+        var options = Make.Column(0, icons, wall, dock, bar, widgets, start); options.HorizontalAlignment = HorizontalAlignment.Center;
         var go = Make.Button("Empezar", () =>
         {
             var w = s.Workspaces.First(x => x.Name == chosen); s.Look = SettingsStore.Clone(w.Look); s.ActiveWorkspace = chosen;
             s.Look.HideDesktopIcons = icons.IsChecked == true || DesktopShell.IconsHidden; s.Look.Dock.Enabled = dock.IsChecked == true; if (wall.IsChecked != true) s.Look.Wallpaper.Mode = WallpaperMode.None; if (widgets.IsChecked != true) foreach (var x in s.Look.Widgets) x.Enabled = false;
+            s.ReplaceTaskbar = s.WinKeyMenu = bar.IsChecked == true;
             s.StartWithWindows = start.IsChecked == true; DesktopShell.SetStartup(s.StartWithWindows);
             s.FirstRun = false; App.SaveSettings(); App.ApplyDesktop(); _ = Wallpapers.ApplyAsync(s.Look.Wallpaper);
             Close(); App.OpenFiles(null);

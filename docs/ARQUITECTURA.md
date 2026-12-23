@@ -14,6 +14,9 @@ La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: m�
 
 - **C# y WPF sobre .NET 10**, incluido en el instalador: no hay que instalar nada antes. A cambio, el instalador pesa unos 95 MB. Las actualizaciones bajan solo la diferencia.
 - **Junto a Windows, no en su lugar.** El dock y los widgets son ventanas normales; no se inyecta código en `explorer.exe` ni se cambian archivos del sistema. Antes de tocar el fondo, los iconos o la barra se guarda cómo estaban.
+- **La barra de Windows se oculta, no se elimina** (`Shell/Taskbar.cs`). Un segundo proceso de NOVA espera a que el principal termine y la devuelve aunque haya sido por un fallo. Sin dock no se oculta. Los avisos y los iconos junto al reloj siguen siendo de Windows: el centro de control los enseña un momento.
+- **La tecla Windows se escucha con un gancho de teclado** en un hilo propio (`Shell/WinKey.cs`). Solo actúa con la tecla sola y con Windows+A; no guarda ni registra lo que se teclea, y en Escritorio remoto deja pasar todo.
+- **Cambiar la salida de audio usa `IPolicyConfig`**, una interfaz de Windows no documentada: no existe una pública. Si un día deja de funcionar, falla solo esa lista.
 - **Copiar, mover, borrar y renombrar con `IFileOperation`**, el mismo motor del Explorador: diálogos de conflicto, permisos y papelera conocidos. NOVA añade deshacer.
 - **Dos dependencias**: SharpCompress (leer comprimidos) y Velopack (instalar y actualizar).
 - **Ajustes en `%APPDATA%\NOVA\settings.json`**, con escritura atómica y copia `.bak` para recuperarse si se daña.
@@ -45,6 +48,9 @@ Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP co
 - Crear comprimidos con contraseña, y modificar 7Z o RAR (los ZIP sí se modifican).
 - Firma digital del instalador: requiere un certificado de pago.
 - El dock funciona con lectores de pantalla y control por voz, pero no se recorre con el teclado; todo lo que ofrece está también en el lanzador.
+- El centro de control enciende y apaga Bluetooth, pero conectar un dispositivo concreto se hace en la pantalla de Windows: no hay forma pública de hacerlo desde otra aplicación.
+- El brillo se ajusta en monitores externos (DDC/CI); la pantalla interna de un portátil no.
+- El dock está en un solo monitor.
 - Los emoji del tiempo salen en un solo color (limitación de WPF).
-- Falta comprobar en uso real: aviso de unidad USB, orden automático de Descargas, historial del portapapeles, widget multimedia con música y monitores con escalas distintas.
+- Falta comprobar en uso real: que la barra vuelva a ocultarse tras reiniciarse el Explorador de Windows, los interruptores de Wi-Fi y Bluetooth, la batería, el aviso de una aplicación que pide atención, aviso de unidad USB, orden automático de Descargas, historial del portapapeles, widget multimedia con música y monitores con escalas distintas.
 - Fuera de esta versión: fondos de vídeo, herramientas de desarrollo (Git, SSH) y extensiones.

@@ -26,6 +26,10 @@ public sealed class DockSettings
     public DockHide Hide { get; set; } = DockHide.Smart;
     public bool ShowRunning { get; set; } = true;
     public bool ShowLabels { get; set; } = true;
+    /// <summary>Botón del menú de NOVA al principio, y reloj con el centro de control al final.</summary>
+    public bool ShowMenu { get; set; } = true;
+    public bool ShowStatus { get; set; } = true;
+    public bool ShowPreviews { get; set; } = true;
     public int Monitor { get; set; }
     public List<DockItem> Items { get; set; } = [];
 }
@@ -104,6 +108,13 @@ public sealed class Settings
     public string ActiveWorkspace { get; set; } = "Personal";
     public string Hotkey { get; set; } = "Alt+Space";
     public string FilesHotkey { get; set; } = "Win+Shift+E";
+    /// <summary>Retirar la barra de tareas de Windows: el dock y el menú de NOVA hacen su trabajo.</summary>
+    public bool ReplaceTaskbar { get; set; } = true;
+    public bool WinKeyMenu { get; set; } = true;
+    /// <summary>Ya se avisó de que la barra de Windows queda oculta.</summary>
+    public bool TaskbarNotice { get; set; }
+    /// <summary>Aplicaciones fijadas en el menú; null hasta que se crea la selección inicial.</summary>
+    public List<DockItem>? StartPins { get; set; }
     public bool Animations { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool CheckUpdates { get; set; } = true;

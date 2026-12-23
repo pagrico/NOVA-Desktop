@@ -28,6 +28,7 @@ static class Native
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextLength(nint h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(nint h, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(nint h, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint FindWindow(string? cls, string? title);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint FindWindowEx(nint parent, nint after, string? cls, string? title);
@@ -60,6 +61,9 @@ static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct APPBARDATA { public int cbSize; public nint hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public nint lParam; }
 
+    public static string Title(nint h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
+    /// <summary>Pulsa y suelta una combinación, por ejemplo Windows+N.</summary>
+    public static void Press(params byte[] keys) { foreach (var k in keys) keybd_event(k, 0, 0, 0); foreach (var k in keys.Reverse()) keybd_event(k, 0, 2, 0); }
     public static string ClassName(nint h) { var s = new StringBuilder(128); GetClassName(h, s, 128); return s.ToString(); }
 
     public static string? ProcessPath(uint pid)

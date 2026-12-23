@@ -39,6 +39,11 @@ public sealed class DockWindow : Window
     readonly List<Slot> slots = [];
     List<RunningApp> running = [];
     System.Drawing.Rectangle area, monitor;
+    readonly StackPanel status = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly TextBlock clock = Make.Text("", 14, bold: true), date = Make.Text("", 11, dim: true);
+    readonly DispatcherTimer hover = new() { Interval = TimeSpan.FromMilliseconds(420) };
+    readonly HashSet<nint> attention = [];
+    PreviewWindow? preview; Slot? hovered;
     double slideTarget; bool animating, menuOpen; int ticks; DateTime? touching;
     bool Horizontal => S.Edge is DockEdge.Bottom or DockEdge.Top;
 
@@ -62,9 +67,12 @@ public sealed class DockWindow : Window
         DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : e.Data.GetDataPresent("nova-dock") ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
         Drop += OnDrop;
         tick.Tick += (_, _) => OnTick();
+        hover.Tick += (_, _) => { hover.Stop(); if (hovered is { } s) ShowPreview(s); };
+        clock.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; status.Children.Add(clock); status.Children.Add(date);
+        App.Hub.Flashed += OnFlash;
         App.Hub.ForegroundChanged += OnTick;
         Theme.Changed += OnTheme;
-        Closed += (_, _) => { tick.Stop(); App.Hub.ForegroundChanged -= OnTick; Theme.Changed -= OnTheme; CompositionTarget.Rendering -= Frame; };
+        Closed += (_, _) => { tick.Stop(); hover.Stop(); preview?.Close(); App.Hub.Flashed -= OnFlash; App.Hub.ForegroundChanged -= OnTick; Theme.Changed -= OnTheme; CompositionTarget.Rendering -= Frame; };
         Loaded += (_, _) => { Rebuild(); tick.Start(); };
     }
 
@@ -79,6 +87,8 @@ public sealed class DockWindow : Window
         running = WindowTracker.Snapshot();
         strip.Children.Clear(); slots.Clear();
         strip.Orientation = Horizontal ? Orientation.Horizontal : Orientation.Vertical;
+        hovered = null; hover.Stop();
+        if (S.ShowMenu) { Add("nova:start", "Menú de NOVA", null, null); if (S.Items.Count > 0) strip.Children.Add(Separator(null)); }
         var claimed = new HashSet<RunningApp>();
         foreach (var item in S.Items)
         {
@@ -92,8 +102,37 @@ public sealed class DockWindow : Window
             if (extra.Count > 0 && slots.Count > 0) strip.Children.Add(Separator(null));
             foreach (var r in extra) Add(r.Launch, r.Name, null, r);
         }
+        if (S.ShowStatus) { strip.Children.Add(Separator(null)); strip.Children.Add(StatusButton()); }
         OnTheme();
         Place();
+    }
+
+    /// <summary>Reloj al final del dock: abre el centro de control y la rueda cambia el volumen.</summary>
+    Button StatusButton()
+    {
+        (status.Parent as Button)?.Content = null; UpdateClock();
+        var b = Make.Button("Centro de control", App.ToggleCenter, ""); b.Content = status; b.Padding = new(8, 4, 8, 4); b.Focusable = false; b.VerticalAlignment = VerticalAlignment.Center;
+        b.MouseWheel += (_, e) => { if (Audio.Master() is not { } v) return; float now = Math.Clamp(v.GetScalar() + (e.Delta > 0 ? 0.02f : -0.02f), 0, 1); v.SetScalar(now, Guid.Empty); date.Text = $"Vol. {now * 100:0} %"; };
+        b.ContextMenuOpening += (_, e) => e.Handled = true; b.ContextMenu = new();
+        return b;
+    }
+    void UpdateClock()
+    {
+        var now = DateTime.Now; clock.Text = now.ToString("HH:mm"); clock.FontSize = Horizontal ? 14 : 12.5;
+        date.Text = now.ToString("ddd d", System.Globalization.CultureInfo.CurrentUICulture);
+    }
+
+    void OnFlash(nint h) { if (h != Native.GetForegroundWindow() && attention.Add(h)) foreach (var s in slots.Where(s => s.App?.Windows.Contains(h) == true)) { Mark(s); s.Scale = 1.25; Animate(); } }
+    /// <summary>El punto indica «abierta»; se alarga y cambia de color si la aplicación pide atención.</summary>
+    void Mark(Slot s) { bool call = s.App?.Windows.Any(attention.Contains) == true; if (call) s.Dot.Fill = Brushes.Orange; else s.Dot.SetResourceReference(Shape.FillProperty, "Accent"); s.Dot.Width = s.Dot.Height = call ? 7 : 4; }
+
+    void ShowPreview(Slot s)
+    {
+        if (!S.ShowPreviews || s.App is null || menuOpen || slideTarget != 0 || !s.Box.IsMouseOver || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        preview?.Close(); label.Visibility = Visibility.Hidden;
+        var c = s.Box.PointToScreen(new(s.Box.ActualWidth / 2, s.Box.ActualHeight / 2)); double away = (S.IconSize * (S.Magnify - 0.5) + 14) * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var at = S.Edge switch { DockEdge.Bottom => new Point(c.X, c.Y - away), DockEdge.Top => new(c.X, c.Y + away), DockEdge.Left => new(c.X + away, c.Y), _ => new(c.X - away, c.Y) };
+        var p = preview = new(s.App, at, S.Edge, () => s.Box.IsMouseOver); p.Closed += (_, _) => { if (preview == p) preview = null; }; p.Show();
     }
 
     FrameworkElement Separator(DockItem? item)
@@ -114,8 +153,11 @@ public sealed class DockWindow : Window
         AutomationProperties.SetName(box, name); AutomationProperties.SetHelpText(box, app is null ? "" : "Abierta");
         var slot = new Slot { Path = path, Name = name, Pinned = pinned, App = app, Box = box, Picture = picture, Dot = dot };
         box.Pressed = () => Click(slot, false);
-        Position(slot);
+        Mark(slot); Position(slot);
         Point? grab = null;
+        box.MouseEnter += (_, _) => { hovered = slot; hover.Stop(); if (app is not null) hover.Start(); };
+        box.MouseLeave += (_, _) => { hovered = null; hover.Stop(); };
+        box.MouseLeftButtonDown += (_, _) => { hover.Stop(); preview?.Close(); };
         box.MouseLeftButtonDown += (_, e) => grab = e.GetPosition(this);
         box.MouseMove += (_, e) =>
         {
@@ -124,7 +166,7 @@ public sealed class DockWindow : Window
         };
         box.MouseLeftButtonUp += (_, _) => { if (grab is null) return; grab = null; Bounce(slot); Click(slot, Keyboard.Modifiers == ModifierKeys.Shift); };
         box.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) Click(slot, true); };
-        box.ContextMenuOpening += (_, e) => { e.Handled = true; var m = MenuOf(slot); menuOpen = true; m.Closed += (_, _) => menuOpen = false; m.IsOpen = true; };
+        box.ContextMenuOpening += (_, e) => { e.Handled = true; hover.Stop(); preview?.Close(); var m = slot.Path == "nova:start" ? StartMenu() : MenuOf(slot); menuOpen = true; m.Closed += (_, _) => menuOpen = false; m.IsOpen = true; };
         box.ContextMenu = new();
         slots.Add(slot); strip.Children.Add(box);
         _ = LoadIcon(slot);
@@ -139,6 +181,7 @@ public sealed class DockWindow : Window
 
     static ImageSource? NovaTile(string path) => path switch
     {
+        "nova:start" => App.IconImage.Decoder.Frames.MaxBy(f => f.PixelWidth),
         "nova:files" => Tile("\uE8B7", Color.FromRgb(88, 110, 245)), "nova:quick" => Tile("\uE721", Color.FromRgb(20, 160, 150)), "nova:settings" => Tile("\uE713", Color.FromRgb(105, 112, 130)), _ => null,
     };
 
@@ -172,6 +215,7 @@ public sealed class DockWindow : Window
         if (s.App is not null && !newWindow) { WindowTracker.Activate(s.App); return; }
         switch (s.Path)
         {
+            case "nova:start": App.ToggleMenu(); break;
             case "nova:files": App.OpenFiles(null); break;
             case "nova:quick": App.ToggleQuick(); break;
             case "nova:settings": App.ShowSettings(); break;
@@ -200,12 +244,21 @@ public sealed class DockWindow : Window
         static async Task Load(Image i, string p) => i.Source = await Icons.LoadAsync(p, 32, false);
     }
 
+    static ContextMenu StartMenu() => Make.Menu(
+        Make.Item("Menú de NOVA", App.ToggleMenu, "\uE71D"), Make.Item("Buscar…", () => App.ToggleQuick(), "\uE721"), Make.Item("Centro de control", App.ToggleCenter, "\uE9E9"), new Separator(),
+        Make.Item("Administrador de tareas", () => Launch.Open("taskmgr.exe"), "\uE9D9"), Make.Item("Configuración de Windows", () => Launch.Open("ms-settings:"), "\uE713"),
+        Make.Item("Terminal", () => Launch.Terminal(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "\uE756"), Make.Item("Mostrar el escritorio", () => Native.Press(0x5B, 0x44), "\uE7F4"),
+        Taskbar.Replaced ? Make.Item("Mostrar la barra de Windows un momento", Taskbar.Peek, "\uE75B") : null, new Separator(),
+        Make.Sub("Apagar o cerrar sesión", "\uE7E8", [.. Power.All.Select(p => Make.Item(p.Name, p.Run, p.Glyph))]), Make.Item("Ajustes de NOVA", () => App.ShowSettings(), "\uE713"));
+
     static ContextMenu MenuOf(Slot s) => Make.Menu(
         Make.Item(s.App is null ? "Abrir" : "Ir a la ventana", () => Click(s, false), "\uE8A7"),
+        s.App is { Windows.Count: > 1 } ? Make.Sub("Ventanas", "\uE737", [.. s.App.Windows.Select(h => Make.Item(Native.Title(h) is { Length: > 60 } t ? t[..58] + "…" : Native.Title(h), () => WindowTracker.Focus(h)))]) : null,
         s.App is not null ? Make.Item("Abrir otra ventana", () => Click(s, true), "\uE78B") : null,
         s.Path.StartsWith("nova:") || s.Path.StartsWith("shell:") ? null : Make.Item("Mostrar en NOVA Files", () => App.OpenFiles(s.Path), "\uE8DA"), new Separator(),
         s.Pinned is null ? Make.Item("Mantener en el dock", () => App.PinToDock(s.Path, s.Name), "\uE718") : Make.Item("Quitar del dock", () => { S.Items.Remove(s.Pinned); Changed(); }, "\uE77A"),
-        s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); }, "\uE711") : null, new Separator(),
+        s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); }, "\uE711") : null,
+        s.App is not null ? Make.Item("Finalizar tarea…", () => Tasks.End(s.App), "\uE74D") : null, new Separator(),
         Make.Item("Ajustes del dock…", () => App.ShowSettings("Dock"), "\uE713"));
 
     void OnDrop(object sender, DragEventArgs e)
@@ -228,7 +281,7 @@ public sealed class DockWindow : Window
         var screen = S.Monitor < screens.Length ? screens[S.Monitor] : System.Windows.Forms.Screen.PrimaryScreen!;
         area = screen.WorkingArea; monitor = screen.Bounds;
         double size = S.IconSize, thick = size + 22, grow = size * (S.Magnify - 1), across = thick + S.Margin + grow + 44;
-        double along = (size + 10) * slots.Count + 80 + grow * 4 + 40 * S.Items.Count(i => i.Separator);
+        double along = (size + 10) * slots.Count + 80 + (S.ShowStatus ? 100 : 0) + grow * 4 + 40 * S.Items.Count(i => i.Separator);
         plate.Padding = Horizontal ? new(8, 9, 8, 11) : new(11, 8, 9, 8);
         plate.HorizontalAlignment = S.Edge switch { DockEdge.Left => HorizontalAlignment.Left, DockEdge.Right => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
         plate.VerticalAlignment = S.Edge switch { DockEdge.Top => VerticalAlignment.Top, DockEdge.Bottom => VerticalAlignment.Bottom, _ => VerticalAlignment.Center };
@@ -267,7 +320,7 @@ public sealed class DockWindow : Window
             s.Target = !App.Settings.Animations || d > reach ? 1 : 1 + (S.Magnify - 1) * (0.5 + 0.5 * Math.Cos(Math.PI * d / reach));
             if (d < best) { best = d; over = s; }
         }
-        if (S.ShowLabels && over is not null && best < S.IconSize && plate.IsMouseOver)
+        if (S.ShowLabels && preview is null && over is not null && best < S.IconSize && plate.IsMouseOver)
         {
             labelText.Text = over.Name; label.Visibility = Visibility.Visible; label.Measure(new(400, 60));
             var c = over.Box.TranslatePoint(new(over.Box.Width / 2, over.Box.Height / 2), overlay); double big = S.IconSize * (S.Magnify - 0.5) + 14;
@@ -299,6 +352,8 @@ public sealed class DockWindow : Window
     {
         if (!IsLoaded) return;
         var front = Native.GetForegroundWindow();
+        if (attention.Remove(front)) foreach (var s in slots) Mark(s);
+        if (S.ShowStatus && !status.IsMouseOver) UpdateClock();
         bool full = WindowTracker.IsFullscreen(front, monitor);
         if (full != !IsVisible) { if (full) Hide(); else Show(); }
         if (full) return;
@@ -310,7 +365,7 @@ public sealed class DockWindow : Window
         bool hidden = slideTarget != 0;
         bool atEdge = zone.Contains(c.X, c.Y) && (S.Edge switch { DockEdge.Bottom => w.Bottom - c.Y, DockEdge.Top => c.Y - w.Top, DockEdge.Left => c.X - w.Left, _ => w.Right - c.X }) <= 4 * dpi;
         touching = atEdge ? touching ?? DateTime.Now : null;
-        bool wanted = menuOpen || (hidden ? atEdge && DateTime.Now - touching > TimeSpan.FromMilliseconds(150) : zone.Contains(c.X, c.Y));
+        bool wanted = menuOpen || preview is not null || App.PanelOpen || (hidden ? atEdge && DateTime.Now - touching > TimeSpan.FromMilliseconds(150) : zone.Contains(c.X, c.Y));
         bool hide = !wanted && S.Hide switch
         {
             DockHide.Always => true,

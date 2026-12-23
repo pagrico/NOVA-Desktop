@@ -23,6 +23,12 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 **Comprimidos.** Entra en ZIP, 7Z, RAR, TAR, GZ, BZ2 y XZ sin extraer. Crea ZIP, TAR.GZ y 7Z. Protegido frente a rutas maliciosas y bombas de descompresión.
 
+**Menú de NOVA.** La tecla Windows abre un menú propio: aplicaciones fijadas (se ordenan arrastrando), recientes, todas las aplicaciones, carpetas, espacios y energía. Escribe y busca. Win+E, Win+L y el resto de combinaciones siguen igual, y Ctrl+Esc abre el Inicio de Windows.
+
+**En lugar de la barra de tareas.** El dock sustituye a la barra de Windows: vistas previas de las ventanas, *Finalizar tarea* con el botón derecho, reloj y aviso cuando una aplicación pide atención. Se desactiva en *Ajustes → Escritorio*, y al cerrar NOVA la barra vuelve sola.
+
+**Centro de control.** Windows+A o un clic en el reloj: volumen general y por aplicación, salida de audio, micrófono, Bluetooth, Wi-Fi, brillo y aplicaciones en segundo plano.
+
 **Lanzador.** Aplicaciones, archivos, cálculos, web, acciones de Windows e historial del portapapeles, desde un atajo de teclado.
 
 ![Bienvenida](docs/img/bienvenida.png)

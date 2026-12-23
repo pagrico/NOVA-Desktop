@@ -51,7 +51,7 @@ public sealed class SettingsWindow : NovaWindow
     {
         var h = Make.Text(title, 26, bold: true); h.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont"); var a = Make.Text(about, 13, dim: true, wrap: true); a.Margin = new(0, 4, 0, 18);
         var s = new StackPanel { Margin = new(20, 4, 28, 28), MaxWidth = 760 }; s.Children.Add(h); s.Children.Add(a);
-        foreach (var i in items) { if (i is FrameworkElement f && f.Margin == default) f.Margin = new(0, 0, 0, 10); s.Children.Add(i); }
+        foreach (var i in items) { if (i is Grid { Children.Count: 0 }) continue; if (i is FrameworkElement f && f.Margin == default) f.Margin = new(0, 0, 0, 10); s.Children.Add(i); }
         return Make.Scroll(s);
     }
 
@@ -65,8 +65,11 @@ public sealed class SettingsWindow : NovaWindow
 
     static void Apply(bool desktop = true) { App.SaveSettings(); if (desktop) App.ApplyDesktop(); }
 
+    /// <summary>Click no salta con lectores de pantalla ni control por voz; Checked sí.</summary>
+    static void OnChange(CheckBox c, Action run) { c.Checked += (_, _) => run(); c.Unchecked += (_, _) => run(); }
+
     static Border Toggle(string title, string? about, bool value, Action<bool> set, bool desktop = true)
-    { var c = new CheckBox { IsChecked = value }; c.Click += (_, _) => { set(c.IsChecked == true); Apply(desktop); }; return Row(title, about, c); }
+    { var c = new CheckBox { IsChecked = value }; OnChange(c, () => { set(c.IsChecked == true); Apply(desktop); }); return Row(title, about, c); }
 
     static Border Range(string title, string? about, double min, double max, double value, Func<double, string> show, Action<double> set, double step = 1)
     {
@@ -88,7 +91,9 @@ public sealed class SettingsWindow : NovaWindow
 
     UIElement DesktopPage() => Page("Escritorio", "Todo lo que cambia aquí se puede deshacer. NOVA guarda cómo estaba tu escritorio antes de tocarlo.",
         Toggle("Ocultar los iconos del escritorio", "Tus archivos siguen en la carpeta Escritorio; solo dejan de verse.", L.HideDesktopIcons, v => L.HideDesktopIcons = v),
-        Toggle("Ocultar la barra de tareas automáticamente", "Aparece al llevar el ratón al borde. Combina bien con el dock.", L.AutoHideTaskbar, v => L.AutoHideTaskbar = v),
+        Toggle("Sustituir la barra de Windows", "Solo se ve el dock de NOVA. La barra vuelve al cerrar NOVA, y puedes verla un momento con clic derecho en el botón del menú.", S.ReplaceTaskbar, v => { S.ReplaceTaskbar = v; if (v) L.Dock.Enabled = true; Dispatcher.BeginInvoke(Refresh); }),
+        S.ReplaceTaskbar && L.Dock.Enabled ? new Grid() : Toggle("Ocultar la barra de tareas automáticamente", "Aparece al llevar el ratón al borde. Combina bien con el dock.", L.AutoHideTaskbar, v => L.AutoHideTaskbar = v),
+        Toggle("Tecla Windows para el menú de NOVA", "Windows+A abre el centro de control. Las demás combinaciones siguen igual y Ctrl+Esc abre el Inicio de Windows.", S.WinKeyMenu, v => S.WinKeyMenu = v),
         ActionRow("Ordenar los archivos del escritorio", "Los agrupa en carpetas por tipo. Primero verás qué se mueve y después podrás deshacerlo.", "Ordenar…", () => new Tools.OrganizeWindow(this, KnownFolders.All[0].Path).ShowDialog()),
         Toggle("Iniciar NOVA con Windows", "Arranca en segundo plano, sin abrir ventanas.", S.StartWithWindows, v => { S.StartWithWindows = v; DesktopShell.SetStartup(v); }, false),
         Toggle("Animaciones", "Breves y solo mientras interactúas.", S.Animations, v => S.Animations = v, false),
@@ -155,6 +160,9 @@ public sealed class SettingsWindow : NovaWindow
             Range("Separación del borde", null, 0, 40, d.Margin, v => $"{v:0} px", v => d.Margin = v),
             Toggle("Mostrar las aplicaciones abiertas", "Aunque no estén fijadas.", d.ShowRunning, v => d.ShowRunning = v),
             Toggle("Mostrar nombres", null, d.ShowLabels, v => d.ShowLabels = v),
+            Toggle("Vista previa de las ventanas", "Al dejar el ratón sobre una aplicación abierta.", d.ShowPreviews, v => d.ShowPreviews = v),
+            Toggle("Botón del menú de NOVA", null, d.ShowMenu, v => d.ShowMenu = v),
+            Toggle("Reloj y centro de control", "La rueda del ratón sobre el reloj cambia el volumen.", d.ShowStatus, v => d.ShowStatus = v),
             ActionRow("Añadir una aplicación", null, "Elegir…", () => { var f = new Microsoft.Win32.OpenFileDialog { Filter = "Aplicaciones|*.exe;*.lnk;*.url|Todos los archivos|*.*", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), DereferenceLinks = false }; if (f.ShowDialog(this) == true) App.PinToDock(f.FileName); }));
     }
 
@@ -165,7 +173,7 @@ public sealed class SettingsWindow : NovaWindow
         {
             var s = L.Widgets.FirstOrDefault(w => w.Type == k.Type);
             var c = new CheckBox { IsChecked = s?.Enabled == true }; AutomationProperties.SetName(c, k.Title);
-            c.Click += (_, _) => { s = L.Widgets.FirstOrDefault(w => w.Type == k.Type); if (s is null) L.Widgets.Add(s = new() { Type = k.Type }); s.Enabled = c.IsChecked == true; Apply(); };
+            OnChange(c, () => { s = L.Widgets.FirstOrDefault(w => w.Type == k.Type); if (s is null) L.Widgets.Add(s = new() { Type = k.Type }); s.Enabled = c.IsChecked == true; Apply(); });
             var r = Make.Sides(Make.Row(12, Make.Glyph(k.Glyph, 16, "Accent"), Make.Text(k.Title, 13.5)), c); r.Margin = new(0, 6, 0, 6); rows.Children.Add(r);
         }
         return Page("Widgets", "Arrástralos donde quieras. Con Ctrl y la rueda del ratón cambias su tamaño.", Make.Card(rows),

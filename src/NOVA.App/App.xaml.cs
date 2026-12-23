@@ -39,8 +39,9 @@ public partial class App : Application
         Hub = new();
         Hub.ClipboardChanged += ClipboardHistory.Capture;
         Hub.DrivesChanged += OnDrives;
-        Hub.DisplayChanged += () => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { Dock?.Rebuild(); if (!Settings.FirstRun) _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); });
+        Hub.DisplayChanged += () => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Settings.FirstRun) return; Dock?.Rebuild(); Desktop.ModeBar.Apply(); PlaceWidgets(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); });
         Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => ApplyDesktop()); };
+        SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) && !Settings.FirstRun) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { Desktop.ModeBar.Apply(); PlaceWidgets(); }); };
         CreateTray(); RegisterHotkeys(null); WatchDownloads();
         triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => CheckTriggers(), Dispatcher);
         _ = Task.Run(CleanTemp);
@@ -99,11 +100,16 @@ public partial class App : Application
 
         if (look.Dock.Enabled && Dock is null) { Dock = new(); Dock.Closed += (_, _) => Dock = null; Dock.Show(); } else if (!look.Dock.Enabled) { Dock?.Close(); Dock = null; } else Dock?.Rebuild();
 
+        Desktop.ModeBar.Apply();
+        WidgetLayout.Prepare(); PlaceWidgets();
         var wanted = look.Widgets.Where(w => w.Enabled).ToList();
         foreach (var w in Widgets.Where(w => !wanted.Contains(w.Settings)).ToList()) { w.Close(); Widgets.Remove(w); }
         foreach (var s in wanted.Where(s => Widgets.All(w => w.Settings != s)))
             if (Desktop.Widgets.All.FirstOrDefault(k => k.Type == s.Type) is { } kind) { var w = new WidgetWindow(s, kind); Widgets.Add(w); w.Closed += (_, _) => Widgets.Remove(w); w.Show(); }
     }
+
+    /// <summary>Lleva cada widget a su casilla.</summary>
+    public static void PlaceWidgets() { foreach (var w in Widgets) w.Place(true); }
 
     public static void SwitchWorkspace(string name)
     {
@@ -129,7 +135,7 @@ public partial class App : Application
         Wallpapers.Stop();
         var l = Settings.Look; l.Dock.Enabled = false; foreach (var w in l.Widgets) w.Enabled = false;
         l.HideDesktopIcons = Settings.OriginalIconsHidden ?? false; l.AutoHideTaskbar = Settings.OriginalTaskbarAutoHide ?? false; l.Wallpaper.Mode = WallpaperMode.None;
-        Settings.ReplaceTaskbar = Settings.WinKeyMenu = false;
+        Settings.ReplaceTaskbar = Settings.WinKeyMenu = Settings.ModeBar = false;
         ApplyDesktop(); DesktopShell.RestoreWallpapers(Settings); Settings.OriginalIconsHidden = Settings.OriginalTaskbarAutoHide = null; SaveSettings();
     }
 

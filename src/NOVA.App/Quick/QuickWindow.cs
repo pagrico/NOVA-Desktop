@@ -42,7 +42,6 @@ public sealed class QuickWindow : Window
         hint.Margin = new(22, 0, 22, 12); hint.Text = "Intro abrir   ·   Ctrl+Intro ver carpeta   ·   app  file  folder  web  calc  system  clip";
         home = new(Hide); body.Children.Add(list); body.Children.Add(home);
         var plate = new Border { Margin = new(24), BorderThickness = new(1), CornerRadius = new(18), Child = Make.Column(0, top, line, body, hint), Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
-        plate.RenderTransformOrigin = new(0.5, 0.2); plate.RenderTransform = new ScaleTransform(1, 1);
         Content = plate;
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
         box.TextChanged += (_, _) => _ = UpdateAsync();
@@ -59,22 +58,20 @@ public sealed class QuickWindow : Window
     public void Toggle(string text = "", bool menu = false)
     {
         if (IsVisible) { Hide(); return; }
-        IsMenu = menu; hint.Visibility = menu ? Visibility.Collapsed : Visibility.Visible; body.Height = menu ? 520 : double.NaN; list.MaxHeight = menu ? 520 : 440;
+        IsMenu = menu; hint.Visibility = menu ? Visibility.Collapsed : Visibility.Visible;
         _ = Index.RefreshAsync(); if (menu) home.Refresh();
         box.Text = text; box.CaretIndex = text.Length;
         var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         var h = new WindowInteropHelper(this).EnsureHandle(); Native.Cloak(h, true); Show();
-        Native.MoveToMonitor(h, screen);
+        Native.MoveToMonitor(h, screen); double tall = Math.Clamp(screen.Height / VisualTreeHelper.GetDpi(this).DpiScaleX - 220, 320, 650);
+        body.Height = menu ? tall : double.NaN; list.MaxHeight = menu ? tall : 440;
         ShowBody(); UpdateLayout(); double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         double space = App.Settings.Look.Dock is { Enabled: true, Edge: DockEdge.Bottom } d ? d.IconSize + 34 + d.Margin : 12;
         int top = menu ? Math.Max(screen.Top, screen.Bottom - (int)((ActualHeight - 24 + space) * dpi)) : screen.Top + screen.Height / 6;
         Native.SetWindowPos(h, 0, screen.Left + (int)((screen.Width - Width * dpi) / 2), top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER);
-        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => Native.Cloak(h, false));
+        Reveal.Open(this, (FrameworkElement)Content, menu ? 26 : -14);
         WinKey.BringToFront(h); box.Focus();
         _ = UpdateAsync();
-        if (!App.Settings.Animations) return;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; var s = (ScaleTransform)((Border)Content).RenderTransform; var a = new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(130)) { EasingFunction = ease };
-        s.BeginAnimation(ScaleTransform.ScaleXProperty, a); s.BeginAnimation(ScaleTransform.ScaleYProperty, a); ((Border)Content).BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)));
     }
 
     void ShowBody()

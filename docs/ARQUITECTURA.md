@@ -14,6 +14,9 @@ La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: m�
 
 - **C# y WPF sobre .NET 10**, incluido en el instalador: no hay que instalar nada antes. A cambio, el instalador pesa unos 95 MB. Las actualizaciones bajan solo la diferencia.
 - **Junto a Windows, no en su lugar.** El dock y los widgets son ventanas normales; no se inyecta código en `explorer.exe` ni se cambian archivos del sistema. Antes de tocar el fondo, los iconos o la barra se guarda cómo estaban.
+- **Widgets en casillas.** `WidgetGrid` (motor, con pruebas) decide casillas y huecos; `WidgetLayout` las lleva a píxeles de cada monitor y deja libre el sitio del dock y de la barra de modos. Las coordenadas sueltas de versiones anteriores se convierten al arrancar.
+- **Lo del escritorio va debajo.** Widgets y barra de modos usan `DesktopLayer`: las ventanas los tapan y no quitan el foco. Por eso la barra no aparece sobre un juego o una ventana maximizada; ahí se cambia de modo desde el menú.
+- **Grupos de aplicaciones.** El contenido (`AppGroups`) es común a todos los espacios; cada espacio decide si muestra el grupo y dónde.
 - **La barra de Windows se oculta, no se elimina** (`Shell/Taskbar.cs`). Un segundo proceso de NOVA espera a que el principal termine y la devuelve aunque haya sido por un fallo. Sin dock no se oculta. Los avisos y los iconos junto al reloj siguen siendo de Windows: el centro de control los enseña un momento.
 - **La tecla Windows se escucha con un gancho de teclado** en un hilo propio (`Shell/WinKey.cs`). Solo actúa con la tecla sola y con Windows+A; no guarda ni registra lo que se teclea, y en Escritorio remoto deja pasar todo.
 - **Cambiar la salida de audio usa `IPolicyConfig`**, una interfaz de Windows no documentada: no existe una pública. Si un día deja de funcionar, falla solo esa lista.
@@ -52,5 +55,6 @@ Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP co
 - El brillo se ajusta en monitores externos (DDC/CI); la pantalla interna de un portátil no.
 - El dock está en un solo monitor.
 - Los emoji del tiempo salen en un solo color (limitación de WPF).
+- Falta comprobar los widgets y la barra de modos con monitores de escala distinta entre sí, y soltar en un grupo archivos desde el Explorador.
 - Falta comprobar en uso real: que la barra vuelva a ocultarse tras reiniciarse el Explorador de Windows, los interruptores de Wi-Fi y Bluetooth, la batería, el aviso de una aplicación que pide atención, aviso de unidad USB, orden automático de Descargas, historial del portapapeles, widget multimedia con música y monitores con escalas distintas.
 - Fuera de esta versión: fondos de vídeo, herramientas de desarrollo (Git, SSH) y extensiones.

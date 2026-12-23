@@ -1,8 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Nova.App.Shell;
 using Nova.App.Ui;
@@ -10,71 +13,136 @@ using Nova.Core;
 
 namespace Nova.App.Desktop;
 
-/// <summary>Marco común de los widgets: arrastrar, tamaño, menú y posición. Vive pegado al escritorio, por debajo de las ventanas.</summary>
+/// <summary>Marco común de los widgets: arrastrar, tamaño y menú. Siempre ocupa casillas enteras de <see cref="WidgetLayout"/>.</summary>
 public sealed class WidgetWindow : Window
 {
     public WidgetSettings Settings { get; }
     readonly List<Action> cleanup = [];
-    readonly ScaleTransform scale = new();
     readonly WidgetInfo kind;
+    readonly Border plate = new();
+    static Window? guide;
 
     public WidgetWindow(WidgetSettings settings, WidgetInfo kind)
     {
         Settings = settings; this.kind = kind;
-        Title = "NOVA " + kind.Title; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
-        ShowInTaskbar = false; ShowActivated = false; SizeToContent = SizeToContent.WidthAndHeight; WindowStartupLocation = WindowStartupLocation.Manual;
-        FontFamily = (FontFamily)Application.Current.Resources["UiFont"]; UseLayoutRounding = true;
-        var plate = new Border { Width = kind.Width, Padding = new(18, 16, 18, 16), BorderThickness = new(1), LayoutTransform = scale, Child = kind.Build(this) }
-            .Res(Border.BackgroundProperty, "Glass").Res(Border.BorderBrushProperty, "GlassLine").Res(Border.CornerRadiusProperty, "Radius");
-        Content = plate;
-        scale.ScaleX = scale.ScaleY = Math.Clamp(settings.Scale, 0.6, 2.5);
-        plate.MouseLeftButtonDown += (_, e) => { if (App.Settings.LockWidgets || e.ButtonState != MouseButtonState.Pressed) return; DragMove(); SnapAndSave(); };
-        plate.MouseWheel += (_, e) => { if (Keyboard.Modifiers == ModifierKeys.Control) { Resize(e.Delta > 0 ? 0.05 : -0.05); e.Handled = true; } };
-        plate.ContextMenuOpening += (_, e) => { e.Handled = true; Menu().IsOpen = true; };
-        plate.ContextMenu = new();
-        SourceInitialized += (_, _) =>
+        Title = "NOVA " + Caption; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
+        ShowInTaskbar = false; ShowActivated = false; WindowStartupLocation = WindowStartupLocation.Manual; Left = Top = 0; Width = Height = 100;
+        FontFamily = (FontFamily)Application.Current.Resources["UiFont"]; UseLayoutRounding = true; Opacity = 0;
+        var grip = new Thumb { Width = 22, Height = 22, Cursor = Cursors.SizeNWSE, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0, ToolTip = "Arrastra para cambiar el tamaño", Template = GripTemplate() };
+        Content = new Grid { Children = { plate, grip } };
+        Build();
+        MouseEnter += (_, _) => grip.Opacity = App.Settings.LockWidgets ? 0 : 0.7; MouseLeave += (_, _) => { if (!grip.IsDragging) grip.Opacity = 0; };
+        grip.DragDelta += (_, _) => Pull(); grip.DragCompleted += (_, _) => WidgetLayout.Settle(Settings);
+        plate.MouseLeftButtonDown += (_, e) => { if (!App.Settings.LockWidgets && e.ButtonState == MouseButtonState.Pressed) Drag(); };
+        PreviewMouseWheel += (_, e) => { if (Keyboard.Modifiers != ModifierKeys.Control) return; int d = e.Delta > 0 ? 1 : -1; Resize(Settings.Cols + d, Settings.Rows + d); e.Handled = true; };
+        plate.ContextMenu = new(); plate.ContextMenuOpening += (_, e) => { e.Handled = true; Menu().IsOpen = true; };
+        DesktopLayer.Attach(this, kind.Keyboard);
+        Loaded += (_, _) => { Place(false); BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(App.Settings.Animations ? 280 : 0))); };
+        Closed += (_, _) => Clean();
+    }
+
+    string Caption => Settings.Group.Length > 0 ? Settings.Group : kind.Title;
+    void Clean() { foreach (var c in cleanup) c(); cleanup.Clear(); }
+
+    void Build()
+    {
+        Clean();
+        var child = kind.Build(this);
+        // Lo fluido aprovecha el espacio con más contenido; lo demás se agranda entero.
+        plate.Child = kind.Fluid ? child : new Viewbox { Child = child, Stretch = Stretch.Uniform };
+        plate.Padding = new(16, 14, 16, 14); plate.BorderThickness = new(1);
+        if (Settings.Plain)
         {
-            var h = new WindowInteropHelper(this).Handle;
-            Native.AddExStyle(h, Native.WS_EX_TOOLWINDOW | (kind.Keyboard ? 0 : Native.WS_EX_NOACTIVATE));
-            if (!kind.Keyboard) HwndSource.FromHwnd(h)!.AddHook((nint _, int msg, nint _, nint _, ref bool handled) => { if (msg != Native.WM_MOUSEACTIVATE) return 0; handled = true; return 3; });
-        };
-        Loaded += (_, _) => { PlaceInside(); Layer(); };
-        Deactivated += (_, _) => Layer();
-        App.Hub.ForegroundChanged += Layer;
-        Closed += (_, _) => { App.Hub.ForegroundChanged -= Layer; foreach (var c in cleanup) c(); };
+            plate.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); plate.BorderBrush = Brushes.Transparent; // casi invisible: con alfa 0 el ratón la atravesaría
+            plate.Child.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 1, Opacity = 0.55 };
+        }
+        else plate.Res(Border.BackgroundProperty, "Glass").Res(Border.BorderBrushProperty, "GlassLine");
+        plate.Res(Border.CornerRadiusProperty, "Radius");
     }
 
-    ContextMenu Menu() => Make.Menu(
-        Make.Item("Más grande", () => Resize(0.1), "\uE8A3", "Ctrl+rueda"), Make.Item("Más pequeño", () => Resize(-0.1), "\uE71F"), Make.Item("Tamaño original", () => Resize(1 - Settings.Scale), "\uE740"), new Separator(),
-        Make.Item("Bloquear posición", () => { App.Settings.LockWidgets ^= true; App.SaveSettings(); }, check: App.Settings.LockWidgets),
-        Make.Item("Ajustes de widgets…", () => App.ShowSettings("Widgets"), "\uE713"), Make.Item($"Quitar {kind.Title.ToLowerInvariant()}", () => { Settings.Enabled = false; App.SaveSettings(); App.ApplyDesktop(); }, "\uE711"));
-
-    void Resize(double delta) { Settings.Scale = Math.Round(Math.Clamp(Settings.Scale + delta, 0.6, 2.5), 2); scale.ScaleX = scale.ScaleY = Settings.Scale; App.SaveSettings(); }
-
-    void SnapAndSave()
+    static ControlTemplate GripTemplate()
     {
-        const double grid = 10;
-        Left = Math.Round(Left / grid) * grid; Top = Math.Round(Top / grid) * grid;
-        Settings.X = Left; Settings.Y = Top;
-        App.SaveSettings();
+        var hit = new FrameworkElementFactory(typeof(Border)); hit.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)));
+        var arc = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path)); arc.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 15,5 A 10,10 0 0 1 5,15"));
+        arc.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 2.5); arc.SetValue(System.Windows.Shapes.Shape.StrokeStartLineCapProperty, PenLineCap.Round); arc.SetValue(System.Windows.Shapes.Shape.StrokeEndLineCapProperty, PenLineCap.Round); arc.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
+        hit.AppendChild(arc); return new(typeof(Thumb)) { VisualTree = hit };
     }
 
-    /// <summary>Si el monitor donde estaba ya no existe, vuelve a un sitio visible.</summary>
-    void PlaceInside()
+    // ---------- Menú ----------
+
+    ContextMenu Menu()
     {
-        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        if (double.IsNaN(Settings.X) || double.IsNaN(Settings.Y) || !screen.Contains(new Point(Settings.X + 30, Settings.Y + 30))) { var w = SystemParameters.WorkArea; Settings.X = w.Right - ActualWidth - 30; Settings.Y = w.Top + 30; }
-        Left = Settings.X; Top = Settings.Y;
+        void Change(Action a) { a(); App.SaveSettings(); Build(); }
+        void Times(double k) => Resize((int)Math.Round(kind.Cols * k), (int)Math.Round(kind.Rows * k));
+        var m = Make.Menu(
+            Make.Sub("Tamaño", "\uE740", Make.Item("Pequeño", () => Times(0.7)), Make.Item("Normal", () => Times(1)), Make.Item("Grande", () => Times(1.4)), Make.Item("Enorme", () => Times(2)), new Separator(), Make.Item("También: esquina inferior derecha", enabled: false), Make.Item("O Ctrl y la rueda del ratón", enabled: false)),
+            Make.Item("Sin fondo", () => Change(() => Settings.Plain ^= true), check: Settings.Plain), new Separator(),
+            Make.Sub("Ordenar los widgets", "\uE8CB", Make.Item("En columna a la derecha", () => WidgetLayout.Arrange(WidgetSide.Right)), Make.Item("En columna a la izquierda", () => WidgetLayout.Arrange(WidgetSide.Left)), Make.Item("En fila arriba", () => WidgetLayout.Arrange(WidgetSide.Top))),
+            Make.Sub("Añadir", "\uE710", [.. Widgets.AddItems()]),
+            Make.Item("Bloquear posición y tamaño", () => { App.Settings.LockWidgets ^= true; App.SaveSettings(); }, check: App.Settings.LockWidgets),
+            Make.Item("Ajustes de widgets…", () => App.ShowSettings("Widgets"), "\uE713"), Make.Item($"Quitar {Caption}", () => { Settings.Enabled = false; App.SaveSettings(); App.ApplyDesktop(); }, "\uE711"));
+        if (kind.Type == "clock")
+        {
+            m.Items.Insert(1, Make.Item("Mostrar segundos", () => Change(() => Settings.Seconds ^= true), check: Settings.Seconds));
+            m.Items.Insert(1, Make.Sub("Estilo del reloj", "\uE790", [.. Widgets.ClockStyles.Select(s => Make.Item(s.Title, () => Change(() => Settings.Style = s.Id), check: Settings.Style == s.Id))]));
+        }
+        if (kind.Type == "apps") m.Items.Insert(0, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));
+        return m;
     }
 
-    /// <summary>Con el escritorio delante (Win+D) los widgets se ven; en cuanto hay otra ventana, quedan debajo de ella.</summary>
-    void Layer()
+    // ---------- Sitio y tamaño ----------
+
+    nint Handle => new WindowInteropHelper(this).Handle;
+    System.Drawing.Rectangle Bounds() { Native.GetWindowRect(Handle, out var r); return new(r.Left, r.Top, r.Width, r.Height); }
+    static void Put(nint h, System.Drawing.Rectangle r) => Native.SetWindowPos(h, 0, r.X, r.Y, r.Width, r.Height, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+    int run;
+
+    /// <summary>Lleva la ventana a sus casillas; si ya se ve, deslizándose.</summary>
+    public async void Place(bool animate)
     {
-        var h = new WindowInteropHelper(this).Handle;
-        if (h == 0 || IsActive) return;
-        bool desktop = Native.ClassName(Native.GetForegroundWindow()) is "Progman" or "WorkerW";
-        Native.SetWindowPos(h, desktop ? -1 : 1, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        int mine = ++run; var to = WidgetLayout.Pixels(Settings); var from = Bounds(); if (from == to) return;
+        if (animate && App.Settings.Animations && IsLoaded)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 180)
+            {
+                double k = 1 - Math.Pow(1 - clock.ElapsedMilliseconds / 180.0, 3); int L(int a, int b) => (int)(a + (b - a) * k);
+                Put(Handle, new(L(from.X, to.X), L(from.Y, to.Y), L(from.Width, to.Width), L(from.Height, to.Height)));
+                await Dispatcher.Yield(DispatcherPriority.Background); await Task.Delay(8); if (mine != run || Handle == 0) return;
+            }
+        }
+        Native.MoveToMonitor(Handle, to); Put(Handle, to);
     }
+
+    void Drag()
+    {
+        run++; var before = (Settings.Monitor, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows); var start = Bounds();
+        void Show(object? s, EventArgs e) { WidgetLayout.MoveTo(Settings, Bounds()); Guide(WidgetLayout.Pixels(Settings)); }
+        LocationChanged += Show;
+        try { DragMove(); } finally { LocationChanged -= Show; guide?.Hide(); }
+        if (Bounds().Location == start.Location) (Settings.Monitor, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows) = before; else WidgetLayout.Settle(Settings);
+    }
+
+    /// <summary>Marca dónde va a quedar el widget mientras se arrastra.</summary>
+    void Guide(System.Drawing.Rectangle r)
+    {
+        if (guide is null)
+        {
+            guide = new() { Title = "NOVA Guía", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, Left = 0, Top = 0, Width = 10, Height = 10, Content = new Border { BorderThickness = new(2), Opacity = 0.9 }.Res(Border.BackgroundProperty, "AccentSoft").Res(Border.BorderBrushProperty, "Accent").Res(Border.CornerRadiusProperty, "Radius") };
+            guide.SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(guide).Handle, Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x20); // el ratón la atraviesa
+        }
+        var h = new WindowInteropHelper(guide).EnsureHandle(); Put(h, r); if (!guide.IsVisible) guide.Show();
+        Native.SetWindowPos(h, Handle, r.X, r.Y, r.Width, r.Height, Native.SWP_NOACTIVATE); // justo debajo del widget
+    }
+
+    void Pull()
+    {
+        Native.GetCursorPos(out var p); var b = Bounds(); double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int N(double pixels) => (int)Math.Round((pixels / dpi + WidgetGrid.Gap) / WidgetGrid.Step);
+        if (WidgetLayout.Resize(Settings, N(p.X - b.Left), N(p.Y - b.Top))) Place(false);
+    }
+
+    void Resize(int cols, int rows) { if (!App.Settings.LockWidgets && WidgetLayout.Resize(Settings, cols, rows)) WidgetLayout.Settle(Settings); }
 
     // ---------- Servicios para cada widget: se apagan solos al cerrarlo ----------
 
@@ -87,4 +155,6 @@ public sealed class WidgetWindow : Window
     public void OnClose(Action action) => cleanup.Add(action);
 }
 
-public sealed record WidgetInfo(string Type, string Title, string Glyph, double Width, bool Keyboard, Func<WidgetWindow, UIElement> Build);
+/// <param name="Cols">Tamaño normal, en casillas.</param>
+/// <param name="Fluid">true si al agrandarlo cabe más contenido; false si el contenido crece.</param>
+public sealed record WidgetInfo(string Type, string Title, string Glyph, int Cols, int Rows, bool Fluid, bool Keyboard, Func<WidgetWindow, UIElement> Build);

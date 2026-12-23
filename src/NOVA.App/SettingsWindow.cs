@@ -169,15 +169,25 @@ public sealed class SettingsWindow : NovaWindow
     UIElement WidgetPage()
     {
         var rows = new StackPanel();
-        foreach (var k in Widgets.All)
+        foreach (var k in Widgets.All.Where(k => k.Type != "apps"))
         {
-            var s = L.Widgets.FirstOrDefault(w => w.Type == k.Type);
-            var c = new CheckBox { IsChecked = s?.Enabled == true }; AutomationProperties.SetName(c, k.Title);
-            OnChange(c, () => { s = L.Widgets.FirstOrDefault(w => w.Type == k.Type); if (s is null) L.Widgets.Add(s = new() { Type = k.Type }); s.Enabled = c.IsChecked == true; Apply(); });
+            var c = new CheckBox { IsChecked = L.Widgets.Any(w => w.Type == k.Type && w.Enabled) }; AutomationProperties.SetName(c, k.Title);
+            OnChange(c, () => { Widgets.Turn(k.Type, c.IsChecked == true); Apply(); });
             var r = Make.Sides(Make.Row(12, Make.Glyph(k.Glyph, 16, "Accent"), Make.Text(k.Title, 13.5)), c); r.Margin = new(0, 6, 0, 6); rows.Children.Add(r);
         }
-        return Page("Widgets", "Arrástralos donde quieras. Con Ctrl y la rueda del ratón cambias su tamaño.", Make.Card(rows),
-            Toggle("Bloquear posición", "Evita moverlos sin querer.", S.LockWidgets, v => S.LockWidgets = v, false),
+        var groups = new StackPanel(); groups.Children.Add(Make.Text("Grupos de aplicaciones", 13.5, bold: true)); var about = Make.Text("Tus juegos, multimedia o programas de trabajo, juntos en el escritorio. Al activar uno por primera vez busca lo que ya tienes instalado.", 12, dim: true, wrap: true); about.Margin = new(0, 2, 0, 8); groups.Children.Add(about);
+        foreach (var g in AppGroups.Presets.Select(p => p.Name).Union(S.AppGroups.Keys))
+        {
+            var c = new CheckBox { IsChecked = Groups.Shown(g), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(c, "Grupo " + g);
+            OnChange(c, async () => { if (c.IsChecked == true) { await Groups.ShowAsync(g); Refresh(); } else { foreach (var w in L.Widgets.Where(w => w.Type == "apps" && w.Group == g)) w.Enabled = false; Apply(); } });
+            var tools = Make.Row(4); if (S.AppGroups.TryGetValue(g, out var items)) { tools.Children.Add(Make.Button($"{items.Count} · Elegir…", () => new AppPicker(g) { Owner = this }.Show())); tools.Children.Add(Make.Icon("\uE74D", $"Eliminar {g}", () => { if (Dialogs.Confirm(this, "Eliminar grupo", $"Se quitará «{g}» de todos los espacios. Las aplicaciones siguen instaladas.", "Eliminar")) { Groups.Delete(g); Refresh(); } }, 13)); }
+            tools.Children.Add(c); var r = Make.Sides(Make.Row(12, Make.Glyph(AppGroups.GlyphOf(g), 16, "Accent"), Make.Text(g, 13.5)), tools); r.Margin = new(0, 5, 0, 5); groups.Children.Add(r);
+        }
+        var create = Make.Button("Grupo nuevo…", async () => { if (Groups.AskName() is { } n) { await Groups.ShowAsync(n); Refresh(); } }, "Soft", "\uE710"); create.HorizontalAlignment = HorizontalAlignment.Left; create.Margin = new(0, 6, 0, 0); groups.Children.Add(create);
+        var order = Make.Row(6, Make.Button("Derecha", () => WidgetLayout.Arrange(WidgetSide.Right)), Make.Button("Izquierda", () => WidgetLayout.Arrange(WidgetSide.Left)), Make.Button("Arriba", () => WidgetLayout.Arrange(WidgetSide.Top)));
+        return Page("Widgets", "Se colocan solos en una cuadrícula, siempre alineados. Arrástralos para moverlos, y tira de su esquina inferior derecha (o Ctrl y la rueda) para cambiar el tamaño. El clic derecho tiene más opciones, como el estilo del reloj.", Make.Card(groups), Make.Card(rows),
+            Row("Ordenar todos", "Los pone seguidos, sin huecos.", order),
+            Toggle("Bloquear posición y tamaño", "Evita moverlos sin querer.", S.LockWidgets, v => S.LockWidgets = v, false),
             TextRow("Ciudad para el tiempo", "Se envía a open-meteo.com para pedir la previsión. En blanco, no se consulta nada.", S.WeatherCity, "Por ejemplo, Madrid", v => S.WeatherCity = v),
             Range("Minutos de concentración (Pomodoro)", null, 5, 90, S.PomodoroMinutes, v => $"{v:0} min", v => S.PomodoroMinutes = (int)v, 5),
             Choice("Actualizar datos del sistema", "Sin widgets de sistema no se mide nada.", [("Cada segundo", 1), ("Cada 2 segundos", 2), ("Cada 5 segundos", 5), ("Cada 10 segundos", 10)], S.MonitorSeconds, v => S.MonitorSeconds = v, false));
@@ -185,7 +195,7 @@ public sealed class SettingsWindow : NovaWindow
 
     UIElement SpacesPage()
     {
-        var items = new List<UIElement>();
+        var items = new List<UIElement> { Toggle("Barra de modos", "Arriba, en el centro del monitor principal. Al pasar el ratón enseña cada espacio en miniatura; las ventanas la tapan.", S.ModeBar, v => S.ModeBar = v) };
         foreach (var w in S.Workspaces.ToList())
         {
             bool on = w.Name == S.ActiveWorkspace; var apps = new TextBox { Text = string.Join(", ", w.TriggerApps), Tag = "Activar al abrir: steam, photoshop…", Margin = new(0, 10, 0, 0) }; AutomationProperties.SetName(apps, $"Aplicaciones que activan {w.Name}");

@@ -38,24 +38,31 @@ sealed class ControlCenter : Window
         content.Children.Add(Make.Sides(Make.Column(0, clock, date), Make.Icon("\uE713", "Ajustes de NOVA", () => Go(() => App.ShowSettings())))); content.Children.Add(tiles);
         foreach (var s in new[] { sound, light, blue, apps }) content.Children.Add(new Border { Child = s, Padding = new(14, 10, 14, 12), Margin = new(0, 10, 0, 0), Visibility = Visibility.Collapsed }.Res(Border.BackgroundProperty, "Raised").Res(Border.CornerRadiusProperty, "Radius"));
         scroll = Make.Scroll(content);
-        plate = new Border { Margin = new(24), VerticalAlignment = VerticalAlignment.Bottom, BorderThickness = new(1), CornerRadius = new(18), Child = scroll, Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 }, RenderTransform = new TranslateTransform() }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
+        plate = new Border { Margin = new(24), VerticalAlignment = VerticalAlignment.Bottom, BorderThickness = new(1), CornerRadius = new(18), Child = scroll, Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
         Content = plate;
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
-        Deactivated += (_, _) => Hide();
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Hide(); e.Handled = true; } };
+        Deactivated += (_, _) => Dismiss();
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; } };
+        // Si una sección cambia con el panel abierto, la altura se ajusta poco a poco en vez de saltar.
+        content.SizeChanged += (_, e) =>
+        {
+            if (!IsVisible || closing || !App.Settings.Animations || e.PreviousSize.Height == 0 || Math.Abs(e.NewSize.Height - e.PreviousSize.Height) < 1) return;
+            double extra = content.Margin.Top + content.Margin.Bottom; var a = new DoubleAnimation(Math.Min(scroll.MaxHeight, scroll.ActualHeight), Math.Min(scroll.MaxHeight, e.NewSize.Height + extra), TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+            scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden; a.Completed += (_, _) => scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; scroll.BeginAnimation(HeightProperty, a);
+        };
     }
 
-    System.Drawing.Rectangle screen;
+    System.Drawing.Rectangle screen; bool closing;
+    void Dismiss() { if (!IsVisible || closing) return; closing = true; Reveal.Close(this, plate, () => closing); }
 
     public void Toggle()
     {
-        if (IsVisible) { Hide(); return; }
+        if (IsVisible && !closing) { Dismiss(); return; }
+        closing = false;
         screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         var h = new WindowInteropHelper(this).EnsureHandle(); Native.Cloak(h, true);
         scroll.ScrollToTop(); Refresh(); Show(); Place(h); WinKey.BringToFront(h);
-        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => Native.Cloak(h, false));
-        Focus();
-        if (App.Settings.Animations) ((TranslateTransform)plate.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(150)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        Reveal.Open(this, plate, 26); Focus();
     }
 
     /// <summary>La ventana ocupa siempre todo el alto y el panel crece dentro desde abajo: así no se mueve al llegar cada sección. Lo transparente deja pasar los clics.</summary>
@@ -67,7 +74,7 @@ sealed class ControlCenter : Window
         Native.SetWindowPos(h, 0, screen.Right - (int)((ActualWidth - 10) * dpi), screen.Bottom - (int)((height - 24 + space) * dpi), (int)(Width * dpi), (int)(height * dpi), Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
     }
 
-    void Go(Action run) { Hide(); run(); }
+    void Go(Action run) { Dismiss(); run(); }
 
     /// <summary>Se llama también al arrancar, para que la primera vez ya esté todo.</summary>
     public void Refresh()

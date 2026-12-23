@@ -20,10 +20,25 @@ public static class Widgets
 {
     public static readonly WidgetInfo[] All =
     [
-        new("clock", "Reloj", "\uE917", 290, false, Clock), new("calendar", "Calendario", "\uE787", 270, false, Calendar), new("weather", "El tiempo", "\uE706", 270, false, Weather),
-        new("notes", "Notas", "\uE70B", 270, true, Notes), new("todo", "Tareas", "\uE73A", 270, true, Todo), new("pomodoro", "Pomodoro", "\uE916", 230, false, Pomodoro),
-        new("system", "Sistema", "\uE950", 290, false, SystemRings), new("network", "Red", "\uE968", 270, false, Network), new("disks", "Discos", "\uEDA2", 270, false, Disks), new("media", "Multimedia", "\uE8D6", 300, false, MediaPlayer),
+        new("clock", "Reloj", "\uE917", 3, 2, false, false, Clock), new("calendar", "Calendario", "\uE787", 3, 3, false, false, Calendar), new("weather", "El tiempo", "\uE706", 3, 2, false, false, Weather),
+        new("notes", "Notas", "\uE70B", 3, 2, true, true, Notes), new("todo", "Tareas", "\uE73A", 3, 3, true, true, Todo), new("pomodoro", "Pomodoro", "\uE916", 2, 2, false, false, Pomodoro),
+        new("system", "Sistema", "\uE950", 3, 2, false, false, SystemRings), new("network", "Red", "\uE968", 3, 2, false, false, Network), new("disks", "Discos", "\uEDA2", 3, 2, true, false, Disks), new("media", "Multimedia", "\uE8D6", 3, 2, false, false, MediaPlayer),
+        new("apps", "Aplicaciones", "\uE71D", 4, 3, true, false, Groups.Build),
     ];
+
+    /// <summary>Opciones de los menús «Añadir»: grupos de aplicaciones y los widgets que no se están mostrando.</summary>
+    public static IEnumerable<object> AddItems()
+    {
+        foreach (var g in AppGroups.Presets.Select(p => p.Name).Union(App.Settings.AppGroups.Keys).Where(g => !Groups.Shown(g))) yield return Make.Item("Grupo " + g, () => _ = Groups.ShowAsync(g), AppGroups.GlyphOf(g));
+        yield return Make.Item("Grupo nuevo…", () => { if (Groups.AskName() is { } n) _ = Groups.ShowAsync(n); }, "\uE710"); yield return new Separator();
+        foreach (var k in All.Where(k => k.Type != "apps" && !App.Settings.Look.Widgets.Any(w => w.Type == k.Type && w.Enabled))) yield return Make.Item(k.Title, () => { Turn(k.Type, true); App.SaveSettings(); App.ApplyDesktop(); }, k.Glyph);
+    }
+
+    public static void Turn(string type, bool on)
+    {
+        var list = App.Settings.Look.Widgets; var s = list.FirstOrDefault(w => w.Type == type); if (s is null) list.Add(s = new() { Type = type });
+        s.Enabled = on; if (on) WidgetLayout.Fit(s);
+    }
 
     static TextBlock Big(string text, double size) { var t = Make.Text(text, size); t.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont"); return t; }
     static UIElement Head(string glyph, string title, UIElement? right = null)
@@ -36,16 +51,30 @@ public static class Widgets
     static string Capital(string s) => s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
     static readonly System.Globalization.CultureInfo Es = new("es-ES");
 
+    public static readonly (string Id, string Title)[] ClockStyles = [("", "Fino"), ("bold", "Grueso"), ("stack", "Horas sobre minutos"), ("analog", "De agujas")];
+
     static UIElement Clock(WidgetWindow w)
     {
-        var time = Big("", 64); time.FontWeight = FontWeights.Light; time.Margin = new(-3, -14, 0, -6); var date = Make.Text("", 14.5, dim: true);
-        w.Every(TimeSpan.FromSeconds(1), () => { var n = DateTime.Now; var t = n.ToString("HH:mm"); if (time.Text != t) { time.Text = t; date.Text = Capital(n.ToString("dddd, d 'de' MMMM", Es)); } });
-        return Make.Column(0, time, date);
+        var (style, seconds) = (w.Settings.Style, w.Settings.Seconds);
+        if (style == "analog") { var face = new ClockFace { Width = 160, Height = 160, Seconds = seconds }; w.Every(TimeSpan.FromSeconds(1), face.Tick); return face; }
+        bool stack = style == "stack"; var time = Big("", stack ? 84 : 72); var minutes = Big("", 84); var date = Make.Text("", 14.5, dim: true); var dot = Big("", 26);
+        time.FontWeight = minutes.FontWeight = style == "" ? FontWeights.Light : FontWeights.Bold; minutes.Res(TextBlock.ForegroundProperty, "Accent"); dot.Res(TextBlock.ForegroundProperty, "Accent"); dot.VerticalAlignment = VerticalAlignment.Bottom;
+        time.Margin = new(0, -14, 0, stack ? -34 : -4); minutes.Margin = new(0, 0, 0, -4); dot.Margin = new(6, 0, 0, 10);
+        foreach (var t in new FrameworkElement[] { time, minutes, date }) t.HorizontalAlignment = HorizontalAlignment.Center;
+        w.Every(TimeSpan.FromMilliseconds(500), () =>
+        {
+            var n = DateTime.Now; var t = n.ToString(stack ? "HH" : "HH:mm"); if (time.Text != t) time.Text = t;
+            t = n.ToString("mm"); if (stack && minutes.Text != t) minutes.Text = t;
+            t = n.ToString("ss"); if (seconds && dot.Text != t) dot.Text = t;
+            t = Capital(n.ToString("dddd, d 'de' MMMM", Es)); if (date.Text != t) date.Text = t;
+        });
+        var top = Make.Row(0, time, dot); top.HorizontalAlignment = HorizontalAlignment.Center; dot.Visibility = seconds ? Visibility.Visible : Visibility.Collapsed;
+        return stack ? Make.Column(0, top, minutes, date) : Make.Column(0, top, date);
     }
 
     static UIElement Calendar(WidgetWindow w)
     {
-        var host = new StackPanel(); var shown = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); var today = DateTime.MinValue;
+        var host = new StackPanel { Width = 234 }; var shown = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); var today = DateTime.MinValue;
         void Draw()
         {
             host.Children.Clear();
@@ -81,7 +110,7 @@ public static class Widgets
 
     static UIElement Weather(WidgetWindow w)
     {
-        var host = new StackPanel(); string? place = null; string coords = "", asked = "";
+        var host = new StackPanel { Width = 248 }; string? place = null; string coords = "", asked = "";
         async void Load()
         {
             var city = App.Settings.WeatherCity.Trim();
@@ -121,10 +150,10 @@ public static class Widgets
 
     static UIElement Notes(WidgetWindow w)
     {
-        var box = new TextBox { Text = App.Settings.Notes, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 130, MaxHeight = 320, Background = Brushes.Transparent, Padding = new(0), VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Tag = "Escribe algo…" };
+        var box = new TextBox { Text = App.Settings.Notes, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, Padding = new(0), VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Tag = "Escribe algo…" };
         AutomationProperties.SetName(box, "Notas");
         box.TextChanged += (_, _) => { App.Settings.Notes = box.Text; App.SaveSettings(); };
-        return Make.Column(0, Head("\uE70B", "Notas"), box);
+        return Make.Rows((Make.Auto, Head("\uE70B", "Notas")), (Make.Star, box));
     }
 
     static UIElement Todo(WidgetWindow w)
@@ -134,7 +163,7 @@ public static class Widgets
         {
             list.Children.Clear();
             left.Text = items.Count(i => !i.Done) is var n and > 0 ? n.ToString() : "✓";
-            foreach (var item in items.OrderBy(i => i.Done).Take(12))
+            foreach (var item in items.OrderBy(i => i.Done).Take(50))
             {
                 var mark = Make.Icon(item.Done ? "\uE73D" : "\uE739", item.Done ? $"Reabrir {item.Text}" : $"Completar {item.Text}", () => { item.Done ^= true; App.SaveSettings(); Draw(); }, 14); mark.Padding = new(4);
                 var text = Make.Text(item.Text, 13, dim: item.Done, wrap: true); if (item.Done) text.TextDecorations = TextDecorations.Strikethrough;
@@ -146,7 +175,7 @@ public static class Widgets
         var add = new TextBox { Tag = "Nueva tarea… (Intro)", Margin = new(0, 8, 0, 0) }; AutomationProperties.SetName(add, "Nueva tarea");
         add.KeyDown += (_, e) => { if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(add.Text)) return; items.Insert(0, new() { Text = add.Text.Trim() }); add.Clear(); App.SaveSettings(); Draw(); };
         Draw();
-        return Make.Column(0, Head("\uE73A", "Tareas", left), list, add);
+        return Make.Rows((Make.Auto, Head("\uE73A", "Tareas", left)), (Make.Star, Make.Scroll(list)), (Make.Auto, add));
     }
 
     static UIElement Pomodoro(WidgetWindow w)
@@ -184,14 +213,14 @@ public static class Widgets
             void Set(Ring r, double v) { r.Value = v; r.Label = $"{v:0}%"; }
             Set(cpu, s.Cpu); Set(ram, s.Ram); Set(gpu, s.Gpu); spark.Push(s.Cpu); detail.Text = $"{Format.Size(s.RamUsed)} de {Format.Size(s.RamTotal)}   ·   disco {Format.Size((long)(s.DiskRead + s.DiskWrite))}/s";
         });
-        return Make.Column(0, new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Children = { cpu, ram, gpu } }, spark, detail);
+        var all = Make.Column(0, new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Children = { cpu, ram, gpu } }, spark, detail); all.Width = 256; return all;
     }
 
     static UIElement Network(WidgetWindow w)
     {
         var down = Big("–", 22); var up = Make.Text("", 12.5, dim: true); var spark = new Spark { Height = 44, Margin = new(0, 10, 0, 0) };
         Listen(w, s => { down.Text = "↓ " + Format.Size((long)s.Down) + "/s"; up.Text = "↑ " + Format.Size((long)s.Up) + "/s"; spark.Push(s.Down); });
-        return Make.Column(0, Head("\uE968", "Red", up), down, spark);
+        var all = Make.Column(0, Head("\uE968", "Red", up), down, spark); all.Width = 240; return all;
     }
 
     static UIElement Disks(WidgetWindow w)
@@ -209,7 +238,7 @@ public static class Widgets
             }
         }
         w.Every(TimeSpan.FromMinutes(1), Draw);
-        return Make.Column(0, Head("\uEDA2", "Discos"), list);
+        return Make.Rows((Make.Auto, Head("\uEDA2", "Discos")), (Make.Star, Make.Scroll(list)));
     }
 
     static UIElement MediaPlayer(WidgetWindow w)
@@ -239,7 +268,25 @@ public static class Widgets
             finally { busy = false; }
         });
         var text = Make.Column(3, title, artist); text.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(art, Dock.Left);
-        return Make.Column(0, new DockPanel { Children = { art, text } }, bar);
+        var all = Make.Column(0, new DockPanel { Children = { art, text } }, bar); all.Width = 264; return all;
+    }
+}
+
+/// <summary>Reloj de agujas.</summary>
+public sealed class ClockFace : FrameworkElement
+{
+    public bool Seconds; int shown = -1;
+    public void Tick() { var n = DateTime.Now; int t = Seconds ? n.Second : n.Minute; if (t == shown) return; shown = t; InvalidateVisual(); }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var n = DateTime.Now; double r = Math.Min(ActualWidth, ActualHeight) / 2 - 2; var c = new Point(ActualWidth / 2, ActualHeight / 2); Brush B(string k) => (Brush)FindResource(k);
+        Point At(double turn, double far) => new(c.X + Math.Sin(turn * 2 * Math.PI) * r * far, c.Y - Math.Cos(turn * 2 * Math.PI) * r * far);
+        void Line(double turn, double from, double to, double width, string brush) => dc.DrawLine(new Pen(B(brush), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, At(turn, from), At(turn, to));
+        for (int i = 0; i < 60; i++) if (i % 5 == 0) Line(i / 60.0, 0.86, 0.95, i % 15 == 0 ? 3.5 : 2, i % 15 == 0 ? "Text" : "Dim"); else dc.DrawEllipse(B("Dim"), null, At(i / 60.0, 0.95), 0.7, 0.7);
+        Line((n.Hour % 12 + n.Minute / 60.0) / 12, 0, 0.5, 6, "Text"); Line((n.Minute + (Seconds ? n.Second / 60.0 : 0)) / 60, 0, 0.76, 4, "Text");
+        if (Seconds) Line(n.Second / 60.0, -0.14, 0.84, 1.6, "Accent");
+        dc.DrawEllipse(B("Accent"), null, c, 5, 5);
     }
 }
 

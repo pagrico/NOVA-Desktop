@@ -38,6 +38,20 @@ public sealed class WidgetSettings
 {
     public string Type { get; set; } = "";
     public bool Enabled { get; set; }
+    public int Monitor { get; set; }
+    /// <summary>Casillas de <see cref="WidgetGrid"/>. Cols 0: aún sin colocar.</summary>
+    public int Col { get; set; }
+    public int Row { get; set; }
+    public int Cols { get; set; }
+    public int Rows { get; set; }
+    /// <summary>Nombre del grupo que muestra, en los widgets de aplicaciones.</summary>
+    public string Group { get; set; } = "";
+    /// <summary>Variante de aspecto; hoy solo la usa el reloj.</summary>
+    public string Style { get; set; } = "";
+    public bool Seconds { get; set; }
+    /// <summary>Sin fondo ni borde: el contenido va directamente sobre el escritorio.</summary>
+    public bool Plain { get; set; }
+    /// <summary>Solo para convertir ajustes anteriores a la 1.1, que guardaban coordenadas sueltas.</summary>
     public double X { get; set; } = double.NaN;
     public double Y { get; set; } = double.NaN;
     public double Scale { get; set; } = 1;
@@ -111,10 +125,14 @@ public sealed class Settings
     /// <summary>Retirar la barra de tareas de Windows: el dock y el menú de NOVA hacen su trabajo.</summary>
     public bool ReplaceTaskbar { get; set; } = true;
     public bool WinKeyMenu { get; set; } = true;
+    /// <summary>Selector de espacio de trabajo en el borde superior.</summary>
+    public bool ModeBar { get; set; } = true;
     /// <summary>Ya se avisó de que la barra de Windows queda oculta.</summary>
     public bool TaskbarNotice { get; set; }
     /// <summary>Aplicaciones fijadas en el menú; null hasta que se crea la selección inicial.</summary>
     public List<DockItem>? StartPins { get; set; }
+    /// <summary>Grupos de aplicaciones del escritorio, iguales en todos los espacios.</summary>
+    public Dictionary<string, List<DockItem>> AppGroups { get; set; } = [];
     public bool Animations { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool CheckUpdates { get; set; } = true;

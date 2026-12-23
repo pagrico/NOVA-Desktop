@@ -66,6 +66,10 @@ static class Native
     {
         if (!System.Windows.Forms.Screen.FromHandle(h).Bounds.Contains(area.Location)) SetWindowPos(h, 0, area.Left + 10, area.Top + 10, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    [DllImport("user32.dll")] static extern nint MonitorFromPoint(POINT p, uint flags);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+    public static double DpiOf(System.Windows.Forms.Screen s) => GetDpiForMonitor(MonitorFromPoint(new() { X = s.Bounds.Left + 1, Y = s.Bounds.Top + 1 }, 2), 0, out var x, out _) == 0 ? x / 96.0 : 1;
+
     /// <summary>Ventana abierta pero sin dibujar, para colocarla antes de que se vea.</summary>
     public static void Cloak(nint h, bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(h, 13, ref v, 4); }
 

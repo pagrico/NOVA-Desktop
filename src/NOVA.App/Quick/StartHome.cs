@@ -31,16 +31,13 @@ sealed class StartHome : DockPanel
 
     Button Do(string glyph, string name, Action run) => Make.Icon(glyph, name, () => { hide(); run(); }, 16);
     void Open(string path) { hide(); App.Settings.Usage[path] = App.Settings.Usage.GetValueOrDefault(path) + 1; App.SaveSettings(); Run(path); }
-    static void Run(string path) { if (Directory.Exists(path)) App.OpenFiles(path); else Launch.Open(path); }
+    public static void Run(string path) { if (Directory.Exists(path)) App.OpenFiles(path); else Launch.Open(path); }
     public void FocusFirst() => body.MoveFocus(new(FocusNavigationDirection.First));
 
     public void Refresh()
     {
         footer.Children.Clear();
         foreach (var (name, path, glyph) in KnownFolders.All.Where(k => Directory.Exists(k.Path)).Take(5)) footer.Children.Add(Do(glyph, name, () => App.OpenFiles(path)));
-        var space = Make.Button(App.Settings.ActiveWorkspace, () => { }, "", "\uE821"); space.ToolTip = "Espacio de trabajo"; space.Margin = new(8, 0, 0, 0);
-        space.Click += (_, _) => { var m = Make.Menu([.. App.Settings.Workspaces.Select(w => Make.Item(w.Name, () => { hide(); App.SwitchWorkspace(w.Name); }, check: w.Name == App.Settings.ActiveWorkspace))]); m.PlacementTarget = space; m.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; m.IsOpen = true; };
-        footer.Children.Add(space);
         body.Content = Home();
     }
 
@@ -71,7 +68,8 @@ sealed class StartHome : DockPanel
         foreach (var p in Pins().ToList()) grid.Children.Add(Tile(p));
         var recent = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 }; var recentTitle = Header("Recientes"); recentTitle.Visibility = Visibility.Collapsed;
         _ = Recent(recent, recentTitle);
-        var list = new StackPanel { Children = { Header("Fijadas", Make.Button("Todas las aplicaciones", () => { body.Content = AllApps(); FocusFirst(); }, "Soft", "\uE71D")), grid, recentTitle, recent } };
+        var modes = new WrapPanel { Margin = new(4, 0, 0, 0) }; foreach (var w in App.Settings.Workspaces) modes.Children.Add(Desktop.Modes.Card(w, 124, hide));
+        var list = new StackPanel { Children = { Header("Fijadas", Make.Button("Todas las aplicaciones", () => { body.Content = AllApps(); FocusFirst(); }, "Soft", "\uE71D")), grid, Header("Modo del escritorio", Make.Icon("\uE713", "Editar los espacios", () => { hide(); App.ShowSettings("Espacios"); }, 13)), modes, recentTitle, recent } };
         if (grid.Children.Count == 0) list.Children.Insert(1, new Border { Padding = new(8, 6, 8, 6), Child = Make.Text(Index.Apps.Count == 0 ? "Leyendo tus aplicaciones…" : "Fija aquí lo que más uses: clic derecho en cualquier aplicación.", 12.5, dim: true) });
         return Make.Scroll(list);
     }
@@ -110,7 +108,7 @@ sealed class StartHome : DockPanel
         return b;
     }
 
-    static async Task Load(Image i, string path, int size) => i.Source = Directory.Exists(path) ? FolderArt.Image : await Icons.LoadAsync(path, size);
+    public static async Task Load(Image i, string path, int size) => i.Source = Directory.Exists(path) ? FolderArt.Image : await Icons.LoadAsync(path, size);
 
     // ---------- Todas las aplicaciones ----------
 

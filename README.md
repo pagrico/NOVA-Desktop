@@ -15,9 +15,9 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 ## Qué incluye
 
-**Escritorio.** Dock con ampliación, ocultación inteligente y aplicaciones abiertas. Diez widgets: reloj, calendario, tiempo, notas, tareas, pomodoro, sistema, red, discos y multimedia. Fondos dibujados a la resolución de cada monitor, u obtenidos de tu propia carpeta con rotación. Ocho temas, color de acento, redondeo y transparencia.
+**Escritorio.** Dock con ampliación, ocultación inteligente y aplicaciones abiertas. Diez widgets (reloj, calendario, tiempo, notas, tareas, pomodoro, sistema, red, discos y multimedia) que se colocan en una cuadrícula, siempre alineados, y se agrandan tirando de su esquina. Grupos de aplicaciones para tener juntos juegos, multimedia o trabajo: se llenan solos con lo instalado y se ordenan arrastrando. Fondos dibujados a la resolución de cada monitor, u obtenidos de tu propia carpeta con rotación. Ocho temas, color de acento, redondeo y transparencia.
 
-**Espacios de trabajo.** Personal, Trabajo, Gaming, Minimal y los que guardes tú. Pueden activarse solos al abrir una aplicación.
+**Espacios de trabajo.** Personal, Trabajo, Gaming, Minimal y los que guardes tú. Se cambian desde la barra de modos del borde superior o desde el menú, con una miniatura de cada uno. Pueden activarse solos al abrir una aplicación.
 
 **NOVA Files.** Pestañas, dos paneles, vista previa (código, Markdown, imágenes, comprimidos…), galería, búsqueda con filtros, renombrado en lote, duplicados, mapa de espacio, comparación de carpetas y deshacer.
 

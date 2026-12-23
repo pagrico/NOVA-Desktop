@@ -219,9 +219,11 @@ public sealed class DockWindow : Window
 
     // ---------- Acciones ----------
 
-    static void Click(Slot s, bool newWindow)
+    /// <summary>La última ventana en uso que no es el dock: los lectores de pantalla y el control por voz lo activan al pulsarlo.</summary>
+    nint lastFront;
+    void Click(Slot s, bool newWindow)
     {
-        if (s.App is not null && !newWindow) { WindowTracker.Activate(s.App); return; }
+        if (s.App is not null && !newWindow) { var front = Native.GetForegroundWindow(); WindowTracker.Activate(s.App, front == new WindowInteropHelper(this).Handle ? lastFront : front); return; }
         switch (s.Path)
         {
             case "nova:start": App.ToggleMenu(); break;
@@ -260,7 +262,7 @@ public sealed class DockWindow : Window
         Taskbar.Replaced ? Make.Item("Mostrar la barra de Windows un momento", Taskbar.Peek, "\uE75B") : null, new Separator(),
         Make.Sub("Apagar o cerrar sesión", "\uE7E8", [.. Power.All.Select(p => Make.Item(p.Name, p.Run, p.Glyph))]), Make.Item("Ajustes de NOVA", () => App.ShowSettings(), "\uE713"));
 
-    static ContextMenu MenuOf(Slot s) => Make.Menu(
+    ContextMenu MenuOf(Slot s) => Make.Menu(
         Make.Item(s.App is null ? "Abrir" : "Ir a la ventana", () => Click(s, false), "\uE8A7"),
         s.App is { Windows.Count: > 1 } ? Make.Sub("Ventanas", "\uE737", [.. s.App.Windows.Select(h => Make.Item(Native.Title(h) is { Length: > 60 } t ? t[..58] + "…" : Native.Title(h), () => WindowTracker.Focus(h)))]) : null,
         s.App is not null && !s.Path.StartsWith("nova:") ? Make.Item("Abrir otra ventana", () => Click(s, true), "\uE78B") : null,
@@ -367,6 +369,7 @@ public sealed class DockWindow : Window
     {
         if (!IsLoaded) return;
         var front = Native.GetForegroundWindow();
+        if (front != 0 && front != new WindowInteropHelper(this).Handle) lastFront = front;
         if (attention.Remove(front)) foreach (var s in slots) Mark(s);
         if (S.ShowStatus && !status.IsMouseOver) UpdateClock();
         bool full = WindowTracker.IsFullscreen(front, monitor);

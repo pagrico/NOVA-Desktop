@@ -92,18 +92,34 @@ static class WindowTracker
         return Names[exe] = string.IsNullOrWhiteSpace(n) ? Path.GetFileNameWithoutExtension(exe) : n;
     }
 
-    public static void Activate(RunningApp app)
+    /// <param name="front">La ventana en uso.</param>
+    public static void Activate(RunningApp app, nint front)
     {
-        var front = Native.GetForegroundWindow();
         int at = app.Windows.IndexOf(front);
-        if (at >= 0 && app.Windows.Count == 1) { Native.ShowWindow(front, 6); return; } // otro clic minimiza, como la barra de tareas
+        if (at >= 0 && app.Windows.Count == 1 && !Native.IsIconic(front)) { Resize(front, 6, 0xF020); return; } // otro clic minimiza, como la barra de tareas
         Focus(app.Windows[(at + 1) % app.Windows.Count]);
     }
 
     public static void Focus(nint h)
     {
-        if (Native.IsIconic(h)) Native.ShowWindow(h, 9);
+        if (Native.IsIconic(h)) Resize(h, 9, 0xF120);
         Native.SetForegroundWindow(h);
+    }
+
+    /// <summary>Windows no deja tocar así las ventanas de un programa abierto como administrador (el Administrador de tareas, por ejemplo), pero sí pedirles lo mismo que su botón.</summary>
+    static void Resize(nint h, int show, int command)
+    {
+        bool was = Native.IsIconic(h); Native.ShowWindow(h, show);
+        if (Native.IsIconic(h) == was) Native.PostMessage(h, 0x112, command, 0); // WM_SYSCOMMAND
+    }
+
+    /// <summary>Con Win+D el escritorio sube por encima de las ventanas; al pulsar el fondo también queda activo, pero sigue debajo de ellas.</summary>
+    /// <returns>true también si no hay ninguna ventana abierta que tapar.</returns>
+    public static bool DesktopRaised(nint desktop)
+    {
+        for (nint h = desktop; (h = GetWindow(h, 2)) != 0;) if (IsAppWindow(h)) return true;
+        for (nint h = desktop; (h = GetWindow(h, 3)) != 0;) if (IsAppWindow(h) && !Native.IsIconic(h)) return false;
+        return true;
     }
 
     /// <summary>Un juego o vídeo a pantalla completa en ese monitor.</summary>

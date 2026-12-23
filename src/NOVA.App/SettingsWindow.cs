@@ -187,14 +187,18 @@ public sealed class SettingsWindow : NovaWindow
         }
         var create = Make.Button("Grupo nuevo…", async () => { if (Groups.AskName() is { } n) { await Groups.ShowAsync(n); Refresh(); } }, "Soft", "\uE710"); create.HorizontalAlignment = HorizontalAlignment.Left; create.Margin = new(0, 6, 0, 0); groups.Children.Add(create);
         var webs = new WrapPanel(); // sin logos: pedirlos aquí contactaría con webs que no se usan
-        foreach (var (name, url) in WebLinks.Presets.Concat(L.Widgets.Where(w => w.Type == "web" && w.Enabled && WebLinks.Presets.All(p => p.Url != w.Url)).Select(w => (w.Group, w.Url))).ToList())
+        foreach (var (name, url) in WebLinks.Presets.Concat(L.Widgets.Where(w => w.Type == "web" && w.Enabled && WebLinks.IsWeb(w.Url) && WebLinks.Presets.All(p => p.Url != w.Url)).Select(w => (w.Group, w.Url))).ToList())
         {
-            bool on = WebCards.Shown(url); var b = Make.Button(name, () => { if (on) WebCards.Remove(url); else WebCards.Add(url, name); Refresh(); }, on ? "Primary" : "Soft"); b.Margin = new(0, 0, 8, 8); b.ToolTip = on ? "Quitar del escritorio" : "Poner en el escritorio"; webs.Children.Add(b);
+            bool on = Cards.Shown(url); var b = Make.Button(name, () => { if (on) Cards.Remove(url); else Cards.Add(url, name); Refresh(); }, on ? "Primary" : "Soft"); b.Margin = new(0, 0, 8, 8); b.ToolTip = on ? "Quitar del escritorio" : "Poner en el escritorio"; webs.Children.Add(b);
         }
-        var other = Make.Button("Otra web…", () => { if (WebCards.Ask() is { } u) { WebCards.Add(u, WebLinks.NameOf(u)); Refresh(); } }, "Soft", "\uE710"); other.Margin = new(0, 0, 8, 8); webs.Children.Add(other);
+        var other = Make.Button("Otra web…", () => { if (Cards.Ask() is { } u) { Cards.Add(u, WebLinks.NameOf(u)); Refresh(); } }, "Soft", "\uE710"); other.Margin = new(0, 0, 8, 8); webs.Children.Add(other);
         var links = Make.Column(10, Make.Column(2, Make.Text("Webs", 13.5, bold: true), Make.Text("Tarjetas que abren una página en tu navegador con un clic. El logo se pide a la propia web. Si las prefieres juntas, activa el grupo Streaming.", 12, dim: true, wrap: true)), webs);
+        var loose = new WrapPanel();
+        foreach (var w in L.Widgets.Where(w => w.Type == "web" && w.Enabled && !WebLinks.IsWeb(w.Url)).ToList()) { var b = Make.Button(w.Group, () => { Cards.Remove(w.Url); Refresh(); }, "Primary"); b.Margin = new(0, 0, 8, 8); b.ToolTip = "Quitar del escritorio"; loose.Children.Add(b); }
+        var pick = Make.Button("Elegir aplicaciones…", () => { var p = new AppPicker { Owner = this }; p.Closed += (_, _) => Refresh(); p.Show(); }, "Soft", "\uE710"); pick.Margin = new(0, 0, 8, 8); loose.Children.Add(pick);
+        var apps = Make.Column(10, Make.Column(2, Make.Text("Aplicaciones sueltas", 13.5, bold: true), Make.Text("Una tarjeta para cada una, como las de las webs. También puedes ponerlas con clic derecho en el menú de NOVA o en un grupo.", 12, dim: true, wrap: true)), loose);
         var order = Make.Row(6, Make.Button("Derecha", () => WidgetLayout.Arrange(WidgetSide.Right)), Make.Button("Izquierda", () => WidgetLayout.Arrange(WidgetSide.Left)), Make.Button("Arriba", () => WidgetLayout.Arrange(WidgetSide.Top)));
-        return Page("Widgets", "Se colocan solos en una cuadrícula, siempre alineados. Arrástralos para moverlos, y tira de su esquina inferior derecha (o Ctrl y la rueda) para cambiar el tamaño. El clic derecho tiene más opciones, como el estilo del reloj.", Make.Card(groups), Make.Card(links), Make.Card(rows),
+        return Page("Widgets", "Se colocan solos en una cuadrícula, siempre alineados. Arrástralos para moverlos, y tira de su esquina inferior derecha (o Ctrl y la rueda) para cambiar el tamaño. El clic derecho tiene más opciones, como el estilo del reloj.", Make.Card(groups), Make.Card(apps), Make.Card(links), Make.Card(rows),
             Row("Ordenar todos", "Los pone seguidos, sin huecos.", order),
             Toggle("Bloquear posición y tamaño", "Evita moverlos sin querer.", S.LockWidgets, v => S.LockWidgets = v, false),
             TextRow("Ciudad para el tiempo", "Se envía a open-meteo.com para pedir la previsión. En blanco, no se consulta nada.", S.WeatherCity, "Por ejemplo, Madrid", v => S.WeatherCity = v),

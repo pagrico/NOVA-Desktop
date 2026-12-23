@@ -45,9 +45,9 @@ public sealed class WidgetSettings
     public int Row { get; set; }
     public int Cols { get; set; }
     public int Rows { get; set; }
-    /// <summary>Dirección que abre, en las tarjetas de web.</summary>
+    /// <summary>Lo que abre una tarjeta: web, aplicación, archivo o carpeta.</summary>
     public string Url { get; set; } = "";
-    /// <summary>Nombre del grupo que muestra, o el de la web.</summary>
+    /// <summary>Nombre del grupo que muestra, o el de la tarjeta.</summary>
     public string Group { get; set; } = "";
     /// <summary>Aplicaciones por fila; 0: las que quepan.</summary>
     public int PerRow { get; set; }

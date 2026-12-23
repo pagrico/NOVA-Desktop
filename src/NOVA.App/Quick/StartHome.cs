@@ -137,7 +137,7 @@ sealed class StartHome : DockPanel
             Make.Item("Abrir", () => { hide(); Run(path); }, "\uE8A7"),
             Make.Item("Ejecutar como administrador", () => { hide(); Launch.Open(path, verb: "runas"); }, "\uE7EF"), new Separator(),
             pin is null ? Make.Item("Fijar en el menú", () => Change(() => pins.Add(new() { Path = path, Name = name })), "\uE718") : Make.Item("Quitar del menú", () => Change(() => pins.Remove(pin)), "\uE77A"),
-            Make.Item("Mantener en el dock", () => App.PinToDock(path, name), "\uE75B"), new Separator(),
+            Make.Item("Mantener en el dock", () => App.PinToDock(path, name), "\uE75B"), Make.Item("Poner en el escritorio", () => { hide(); Desktop.Cards.Add(path, name); }, "\uE7F4"), new Separator(),
             Make.Item("Desinstalar o cambiar…", () => { hide(); Launch.Open("ms-settings:appsfeatures"); }, "\uE74D"));
     }
 }

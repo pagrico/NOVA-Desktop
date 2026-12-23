@@ -131,24 +131,29 @@ static class Groups
         return b;
     }
 
-    static void Launch(DockItem i) { App.Settings.Usage[i.Path] = App.Settings.Usage.GetValueOrDefault(i.Path) + 1; App.SaveSettings(); StartHome.Run(i.Path); }
+    static void Launch(DockItem i) => Cards.Open(i.Path);
 
     static ContextMenu Menu(string group, DockItem item)
     {
         void Remove() { Items(group).Remove(item); Save(group); }
         return Make.Menu(
-            Make.Item("Abrir", () => Launch(item), "\uE8A7"), WebLinks.IsWeb(item.Path) ? Make.Item("Cambiar dirección…", () => { if (WebCards.Ask(item.Path) is { } u) { item.Path = u; Save(group); } }, "\uE71B") : Make.Item("Ejecutar como administrador", () => Files.Launch.Open(item.Path, verb: "runas"), "\uE7EF"), new Separator(),
+            Make.Item("Abrir", () => Launch(item), "\uE8A7"), WebLinks.IsWeb(item.Path) ? Make.Item("Cambiar dirección…", () => { if (Cards.Ask(item.Path) is { } u) { item.Path = u; Save(group); } }, "\uE71B") : Make.Item("Ejecutar como administrador", () => Files.Launch.Open(item.Path, verb: "runas"), "\uE7EF"), new Separator(),
             Make.Sub("Mover a", "\uE8DE", [.. App.Settings.AppGroups.Keys.Where(g => g != group).Select(g => Make.Item(g, () => { Remove(); Add(g, item.Path, item.Name); }))]),
             Make.Item("Cambiar nombre…", () => { if (Dialogs.Prompt(null, "Cambiar nombre", "Nombre:", item.Name) is { Length: > 0 } n) { item.Name = n; Save(group); } }, "\uE8AC"),
-            Make.Item("Mantener en el dock", () => App.PinToDock(item.Path, item.Name), "\uE75B"), Make.Item("Quitar del grupo", Remove, "\uE711"));
+            Make.Item("Poner suelta en el escritorio", () => Cards.Add(item.Path, item.Name), "\uE7F4"), Make.Item("Mantener en el dock", () => App.PinToDock(item.Path, item.Name), "\uE75B"), Make.Item("Quitar del grupo", Remove, "\uE711"));
     }
 }
 
-/// <summary>Lista de todo lo instalado con casillas para elegir qué va en un grupo.</summary>
+/// <summary>Lista de todo lo instalado con casillas para elegir qué va en un grupo o suelto en el escritorio.</summary>
 sealed class AppPicker : NovaWindow
 {
     protected override string DockId => "nova:settings";
-    public AppPicker(string group) : base("Aplicaciones de " + group, 460, 620)
+    public AppPicker(string group) : this("Aplicaciones de " + group, group, p => Groups.Items(group).Any(i => i.Path.Equals(p, StringComparison.OrdinalIgnoreCase)), (path, name) => Groups.Add(group, path, name),
+        p => { Groups.Items(group).RemoveAll(i => i.Path.Equals(p, StringComparison.OrdinalIgnoreCase)); Groups.Save(group); }) { }
+    /// <summary>Para las tarjetas sueltas.</summary>
+    public AppPicker() : this("Aplicaciones en el escritorio", "", Cards.Shown, Cards.Add, Cards.Remove) { }
+
+    AppPicker(string title, string group, Func<string, bool> has, Action<string, string> add, Action<string> remove) : base(title, 460, 620)
     {
         Icon = App.IconImage;
         var search = new TextBox { Tag = "Buscar una aplicación…", Margin = new(20, 4, 20, 10) }; AutomationProperties.SetName(search, "Buscar una aplicación");
@@ -156,22 +161,22 @@ sealed class AppPicker : NovaWindow
         async void Draw()
         {
             int mine = ++run; if (Quick.Index.Apps.Count == 0) { list.Children.Clear(); list.Children.Add(Make.Text("Leyendo tus aplicaciones…", 13, dim: true)); await Quick.Index.RefreshAsync(); if (mine != run) return; }
-            var chosen = Groups.Items(group); bool In(IndexedApp a) => chosen.Any(i => i.Path.Equals(a.Path, StringComparison.OrdinalIgnoreCase));
+            bool In(IndexedApp a) => has(a.Path);
             var text = Fuzzy.Fold(search.Text.Trim()); list.Children.Clear();
             // Primero lo elegido, luego lo que encaja con el grupo, luego el resto.
             foreach (var a in Quick.Index.Apps.Where(a => a.Folded.Contains(text) && !a.Path.Contains(@"\http", StringComparison.OrdinalIgnoreCase)).OrderByDescending(In).ThenByDescending(a => AppGroups.Fits(group, a.Folded, a.Path)).ThenBy(a => a.Folded, StringComparer.Ordinal).ToList())
             {
                 var icon = new Image { Width = 26, Height = 26, Margin = new(0, 0, 12, 0) }; bool asked = false;
                 var check = new CheckBox { IsChecked = In(a), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(check, a.Name);
-                check.Checked += (_, _) => Groups.Add(group, a.Path, a.Name); check.Unchecked += (_, _) => { chosen.RemoveAll(i => i.Path.Equals(a.Path, StringComparison.OrdinalIgnoreCase)); Groups.Save(group); };
+                check.Checked += (_, _) => add(a.Path, a.Name); check.Unchecked += (_, _) => remove(a.Path);
                 var row = Make.Sides(Make.Row(0, icon, Make.Text(a.Name, 13)), check); row.Margin = new(6, 5, 6, 5); row.Background = System.Windows.Media.Brushes.Transparent; row.MouseLeftButtonUp += (_, e) => { if (!check.IsMouseOver) check.IsChecked ^= true; };
                 row.Loaded += (_, _) => { if (!asked) { asked = true; _ = StartHome.Load(icon, a.Path, 64); } }; list.Children.Add(row);
             }
             if (list.Children.Count == 0) list.Children.Add(Make.Text("No hay ninguna con ese nombre", 13, dim: true));
         }
         search.TextChanged += (_, _) => Draw(); Draw();
-        var file = Make.Button("Añadir archivo…", () => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Añadir a " + group, Multiselect = true, DereferenceLinks = false }; if (d.ShowDialog(this) == true) foreach (var f in d.FileNames) Groups.Add(group, f, Path.GetFileNameWithoutExtension(f)); }, "Soft", "\uE8E5");
-        file.HorizontalAlignment = HorizontalAlignment.Left; var web = Make.Button("Añadir una web…", () => { if (WebCards.Ask() is { } u) Groups.Add(group, u, WebLinks.NameOf(u)); }, "Soft", "\uE774"); var foot = Make.Sides(Make.Row(8, file, web), Make.Button("Listo", Close, "Primary")); foot.Margin = new(20, 12, 20, 18);
+        var file = Make.Button("Añadir archivo…", () => { var d = new Microsoft.Win32.OpenFileDialog { Title = title, Multiselect = true, DereferenceLinks = false }; if (d.ShowDialog(this) == true) foreach (var f in d.FileNames) add(f, Path.GetFileNameWithoutExtension(f)); }, "Soft", "\uE8E5");
+        file.HorizontalAlignment = HorizontalAlignment.Left; var web = Make.Button("Añadir una web…", () => { if (Cards.Ask() is { } u) add(u, WebLinks.NameOf(u)); }, "Soft", "\uE774"); var foot = Make.Sides(Make.Row(8, file, web), Make.Button("Listo", Close, "Primary")); foot.Margin = new(20, 12, 20, 18);
         Content = Make.Rows((Make.Auto, search), (Make.Star, Make.Scroll(list)), (Make.Auto, foot)); Loaded += (_, _) => { Activate(); search.Focus(); };
     }
 }

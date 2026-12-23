@@ -4,24 +4,25 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Nova.App.Files;
+using Nova.App.Quick;
 using Nova.App.Shell;
 using Nova.App.Ui;
 using Nova.Core;
 
 namespace Nova.App.Desktop;
 
-/// <summary>Tarjeta que abre una web en el navegador: YouTube, Netflix o la que se escriba.</summary>
-static class WebCards
+/// <summary>Tarjeta que abre una sola cosa: una web en el navegador, una aplicación, un archivo o una carpeta. Su tipo guardado es «web» porque empezó siendo solo eso.</summary>
+static class Cards
 {
     static List<WidgetSettings> All => App.Settings.Look.Widgets;
-    public static bool Shown(string url) => All.Any(w => w.Type == "web" && w.Enabled && w.Url == url);
+    public static bool Shown(string url) => All.Any(w => w.Type == "web" && w.Enabled && w.Url.Equals(url, StringComparison.OrdinalIgnoreCase));
 
     public static void Add(string url, string name)
     {
-        var w = All.FirstOrDefault(w => w.Type == "web" && w.Url == url); if (w is null) All.Add(w = new() { Type = "web", Url = url, Group = name });
+        var w = All.FirstOrDefault(w => w.Type == "web" && w.Url.Equals(url, StringComparison.OrdinalIgnoreCase)); if (w is null) All.Add(w = new() { Type = "web", Url = url, Group = name });
         w.Enabled = true; WidgetLayout.Fit(w); App.SaveSettings(); App.ApplyDesktop();
     }
-    public static void Remove(string url) { All.RemoveAll(w => w.Type == "web" && w.Url == url); App.SaveSettings(); App.ApplyDesktop(); }
+    public static void Remove(string url) { All.RemoveAll(w => w.Type == "web" && w.Url.Equals(url, StringComparison.OrdinalIgnoreCase)); App.SaveSettings(); App.ApplyDesktop(); }
 
     /// <summary>Pide una dirección hasta que sea válida; null si se cancela.</summary>
     public static string? Ask(string initial = "")
@@ -40,7 +41,8 @@ static class WebCards
         yield return new Separator(); yield return Make.Item("Otra web…", () => { if (Ask() is { } u) Add(u, WebLinks.NameOf(u)); }, "\uE710");
     }
 
-    public static void Open(string url) { if (WebLinks.Normalize(url) is { } u) Launch.Open(u); }
+    public static void Open(string path) { App.Settings.Usage[path] = App.Settings.Usage.GetValueOrDefault(path) + 1; App.SaveSettings(); StartHome.Run(path); }
+    static async Task<ImageSource?> Picture(string path) => System.IO.Directory.Exists(path) ? FolderArt.Image : await Icons.LoadAsync(path, 256);
 
     public static UIElement Build(WidgetWindow w)
     {
@@ -57,7 +59,7 @@ static class WebCards
             icon.Width = icon.Height = Math.Min(wide ? height * 0.8 : height * (text ? 0.66 : 0.96), width); name.Margin = !text ? new(0) : wide ? new(Math.Clamp(height * 0.22, 10, 28), 0, 0, 0) : new(0, height * 0.06, 0, 0); name.VerticalAlignment = VerticalAlignment.Center; name.MaxWidth = Math.Max(20, wide ? width - icon.Width - name.Margin.Left : width);
         }
         root.SizeChanged += (_, _) => Fit();
-        async void Load() { var i = await WebIcons.LoadAsync(s.Url); icon.Source = i; var c = WebIcons.Tint(i); tint.Background = new LinearGradientBrush(c, Color.FromArgb(40, c.R, c.G, c.B), 35); }
+        async void Load() { var i = await Picture(s.Url); icon.Source = i; var c = WebIcons.Tint(i); tint.Background = new LinearGradientBrush(c, Color.FromArgb(40, c.R, c.G, c.B), 35); }
         Load();
         var zoom = new ScaleTransform(); stack.RenderTransformOrigin = new(0.5, 0.5); stack.RenderTransform = zoom;
         void Hover(bool on) { if (!App.Settings.Animations) return; var a = new DoubleAnimation(on ? 1.06 : 1, TimeSpan.FromMilliseconds(140)); zoom.BeginAnimation(ScaleTransform.ScaleXProperty, a); zoom.BeginAnimation(ScaleTransform.ScaleYProperty, a); tint.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(on ? 0.55 : 0.34, TimeSpan.FromMilliseconds(140))); }

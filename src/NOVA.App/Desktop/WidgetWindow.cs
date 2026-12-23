@@ -91,7 +91,8 @@ public sealed class WidgetWindow : Window
         if (kind.Type == "web")
         {
             m.Items.Insert(0, Make.Item("Abrir", () => Click?.Invoke(), "\uE8A7"));
-            m.Items.Insert(1, Make.Item("Cambiar dirección…", () => { if (WebCards.Ask(Settings.Url) is { } u) Change(() => { if (Settings.Group == WebLinks.NameOf(Settings.Url)) Settings.Group = WebLinks.NameOf(u); Settings.Url = u; }); }, "\uE71B"));
+            m.Items.Insert(1, WebLinks.IsWeb(Settings.Url) ? Make.Item("Cambiar dirección…", () => { if (Cards.Ask(Settings.Url) is { } u) Change(() => { if (Settings.Group == WebLinks.NameOf(Settings.Url)) Settings.Group = WebLinks.NameOf(u); Settings.Url = u; }); }, "\uE71B")
+                : Make.Item("Ejecutar como administrador", () => Files.Launch.Open(Settings.Url, verb: "runas"), "\uE7EF"));
             m.Items.Insert(2, Make.Item("Cambiar nombre…", () => { if (Dialogs.Prompt(null, "Cambiar nombre", "Nombre:", Settings.Group)?.Trim() is { Length: > 0 } n) Change(() => Settings.Group = n); }, "\uE8AC"));
             m.Items.Insert(3, Make.Item("Mostrar el nombre", () => Change(() => Settings.HideNames ^= true), check: !Settings.HideNames)); m.Items.Insert(4, new Separator());
         }

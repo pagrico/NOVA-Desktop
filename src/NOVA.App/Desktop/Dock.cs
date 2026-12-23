@@ -44,7 +44,7 @@ public sealed class DockWindow : Window
     readonly DispatcherTimer hover = new() { Interval = TimeSpan.FromMilliseconds(420) };
     readonly HashSet<nint> attention = [];
     PreviewWindow? preview; Slot? hovered;
-    double slideTarget; bool animating, menuOpen; int ticks; DateTime? touching;
+    double slideTarget; bool animating, menuOpen; int ticks; DateTime? touching; DateTime stay;
     bool Horizontal => S.Edge is DockEdge.Bottom or DockEdge.Top;
 
     public DockWindow()
@@ -257,8 +257,8 @@ public sealed class DockWindow : Window
         s.App is not null ? Make.Item("Abrir otra ventana", () => Click(s, true), "\uE78B") : null,
         s.Path.StartsWith("nova:") || s.Path.StartsWith("shell:") ? null : Make.Item("Mostrar en NOVA Files", () => App.OpenFiles(s.Path), "\uE8DA"), new Separator(),
         s.Pinned is null ? Make.Item("Mantener en el dock", () => App.PinToDock(s.Path, s.Name), "\uE718") : Make.Item("Quitar del dock", () => { S.Items.Remove(s.Pinned); Changed(); }, "\uE77A"),
-        s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); }, "\uE711") : null,
-        s.App is not null ? Make.Item("Finalizar tarea", () => Tasks.End(s.App), "\uE74D") : null, new Separator(),
+        s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); App.Dock?.Stay(); }, "\uE711") : null,
+        s.App is not null ? Make.Item("Finalizar tarea", () => { Tasks.End(s.App); App.Dock?.Stay(); }, "\uE74D") : null, new Separator(),
         Make.Item("Ajustes del dock…", () => App.ShowSettings("Dock"), "\uE713"));
 
     void OnDrop(object sender, DragEventArgs e)
@@ -347,6 +347,13 @@ public sealed class DockWindow : Window
 
     // ---------- Ocultación y ventanas abiertas ----------
 
+    /// <summary>Tras cerrar o finalizar algo el dock sigue a la vista unos segundos, para ver el resultado o cerrar otra cosa.</summary>
+    public async void Stay()
+    {
+        stay = DateTime.Now.AddSeconds(5);
+        await Task.Delay(400); Rebuild(); // el icono se quita ya, aunque el ratón esté encima
+    }
+
     void OnTick()
     {
         if (!IsLoaded) return;
@@ -364,7 +371,7 @@ public sealed class DockWindow : Window
         bool hidden = slideTarget != 0;
         bool atEdge = zone.Contains(c.X, c.Y) && (S.Edge switch { DockEdge.Bottom => w.Bottom - c.Y, DockEdge.Top => c.Y - w.Top, DockEdge.Left => c.X - w.Left, _ => w.Right - c.X }) <= 4 * dpi;
         touching = atEdge ? touching ?? DateTime.Now : null;
-        bool wanted = menuOpen || preview is not null || App.PanelOpen || (hidden ? atEdge && DateTime.Now - touching > TimeSpan.FromMilliseconds(150) : zone.Contains(c.X, c.Y));
+        bool wanted = menuOpen || DateTime.Now < stay || preview is not null || App.PanelOpen || (hidden ? atEdge && DateTime.Now - touching > TimeSpan.FromMilliseconds(150) : zone.Contains(c.X, c.Y));
         bool hide = !wanted && S.Hide switch
         {
             DockHide.Always => true,

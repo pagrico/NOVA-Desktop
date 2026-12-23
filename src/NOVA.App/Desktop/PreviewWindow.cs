@@ -36,7 +36,7 @@ sealed class PreviewWindow : Window
         {
             var hole = new Border { Width = W, Height = H, Margin = new(0, 6, 0, 0) }; holes.Add(hole);
             var title = Make.Text(Native.Title(h), 12); title.Width = W - 34;
-            var close = Make.Icon("\uE711", "Cerrar ventana", () => { Native.PostMessage(h, 0x10, 0, 0); Close(); }, 10); close.Padding = new(7, 5, 7, 5);
+            var close = Make.Icon("\uE711", "Cerrar ventana", () => { Native.PostMessage(h, 0x10, 0, 0); App.Dock?.Stay(); Close(); }, 10); close.Padding = new(7, 5, 7, 5);
             var tile = Make.Button(Native.Title(h), () => { Close(); WindowTracker.Focus(h); }, ""); tile.Padding = new(8); tile.Content = Make.Column(0, Make.Sides(title, close), hole);
             row.Children.Add(tile);
         }

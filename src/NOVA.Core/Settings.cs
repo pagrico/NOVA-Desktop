@@ -78,11 +78,31 @@ public sealed class WidgetSettings
     public double Scale { get; set; } = 1;
 }
 
-public sealed class WallpaperSettings
+public class WallpaperChoice
 {
     public WallpaperMode Mode { get; set; }
     public string Path { get; set; } = "";
     public string Style { get; set; } = "Aurora";
+}
+
+/// <summary>El fondo del monitor principal, o de todos si no hay uno distinto en cada uno.</summary>
+public sealed class WallpaperSettings : WallpaperChoice
+{
+    /// <summary>Los de los demás monitores, por su identificador; el que no está usa el general.</summary>
+    public Dictionary<string, WallpaperChoice> Monitors { get; set; } = [];
+    public WallpaperChoice For(string monitor) => DifferentPerMonitor && Monitors.TryGetValue(monitor, out var own) ? own : this;
+
+    /// <summary>El fondo que hay que cambiar para que cambie solo ese monitor.</summary>
+    public WallpaperChoice Edit(string monitor, string main, IEnumerable<string> all)
+    {
+        WallpaperChoice Copy() => new() { Mode = Mode, Path = Path, Style = Style };
+        if (!DifferentPerMonitor) return this;
+        if (monitor != main) { if (!Monitors.ContainsKey(monitor)) Monitors[monitor] = Copy(); return Monitors[monitor]; }
+        foreach (var other in all) if (other != main) Monitors.TryAdd(other, Copy()); // los que usaban el general se quedan como están
+        Monitors.Remove(main); return this;
+    }
+    public void Clear() { Mode = WallpaperMode.None; Monitors.Clear(); }
+
     public int RotateMinutes { get; set; }
     public bool DifferentPerMonitor { get; set; }
     /// <summary>Solo con un vídeo o un GIF.</summary>

@@ -25,7 +25,7 @@ static class Modes
     };
 
     /// <summary>El fondo del espacio en pequeño; null si no cambia el fondo o no se puede leer.</summary>
-    static async Task<ImageSource?> Picture(WallpaperSettings s)
+    internal static async Task<ImageSource?> Picture(WallpaperChoice s)
     {
         var (mode, path, style) = (s.Mode, s.Path, s.Style); var key = $"{mode}|{path}|{style}"; if (Pictures.TryGetValue(key, out var done)) return done;
         var image = await Task.Run(() =>
@@ -39,7 +39,8 @@ static class Modes
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException) { Log.Info("Miniatura del espacio: " + ex.Message); return null; }
         });
-        return Pictures[key] = image;
+        if (image is not null) Pictures[key] = image; // la de un vídeo puede no estar hecha todavía
+        return image;
     }
 
     public static Button Card(Workspace w, double width, Action? after = null)

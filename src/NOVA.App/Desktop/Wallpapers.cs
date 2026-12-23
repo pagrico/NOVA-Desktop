@@ -125,57 +125,62 @@ static class Wallpapers
         return play;
     }
 
-    static async Task ApplyVideoAsync(string video)
-    {
-        if (!File.Exists(video)) { Log.Info("Fondo animado: ya no está el archivo"); LiveWallpaper.Hide(); return; }
-        try
-        {
-            var play = await PrepareVideoAsync(video); var still = StillOf(video);
-            if (App.Settings.Look.Wallpaper is not { Mode: WallpaperMode.Video } now || now.Path != video) return; // cambió mientras se preparaba
-            if (File.Exists(still)) await Sta.Run(() => { DesktopShell.RememberWallpapers(App.Settings); var w = DesktopShell.Wallpaper(); foreach (var (id, _) in DesktopShell.Monitors()) if (w.GetWallpaper(id) != still) w.SetWallpaper(id, still); w.SetPosition(4); return 0; });
-            LiveWallpaper.Show(play, () => Failed()); App.SaveSettings();
-        }
-        catch (Exception ex) { Log.Error("Fondo animado", ex); LiveWallpaper.Hide(); Failed(); } // los códecs de Windows avisan con excepciones muy distintas
-        static void Failed() => App.Current.Dispatcher.BeginInvoke(() => App.Notify("Fondo animado", "Windows no puede reproducir ese archivo. Prueba con un MP4 (H.264)."));
-    }
-
     static readonly DispatcherTimer Rotation = new();
-    static int turn;
+    static int turn, asked;
+    static readonly Dictionary<string, int> Turns = [];
     static readonly SemaphoreSlim Busy = new(1);
     static Wallpapers() => Rotation.Tick += (_, _) => Next();
 
     /// <summary>Pasa al siguiente fondo: otra variación del estilo u otra imagen de la carpeta.</summary>
-    public static void Next() { turn++; _ = ApplyAsync(App.Settings.Look.Wallpaper); }
+    /// <param name="monitor">Solo ese monitor; null, todos.</param>
+    public static void Next(string? monitor = null)
+    {
+        if (monitor is null) turn++; else Turns[monitor] = Turns.GetValueOrDefault(monitor) + 1;
+        _ = ApplyAsync(App.Settings.Look.Wallpaper);
+    }
 
     public static async Task ApplyAsync(WallpaperSettings s)
     {
-        Rotation.Stop();
-        if (s.RotateMinutes > 0 && s.Mode is WallpaperMode.Folder or WallpaperMode.Generated) { Rotation.Interval = TimeSpan.FromMinutes(Math.Max(1, s.RotateMinutes)); Rotation.Start(); }
-        if (s.Mode == WallpaperMode.None) { LiveWallpaper.Hide(); return; }
+        int mine = ++asked; Rotation.Stop();
         await Busy.WaitAsync();
         try
         {
-            int n = turn; var (mode, path, style, each) = (s.Mode, s.Path, s.Style, s.DifferentPerMonitor);
-            if (mode == WallpaperMode.Video) { await ApplyVideoAsync(path); return; }
+            if (mine != asked) return; // hay otra petición más nueva esperando
+            var monitors = (await Sta.Run(DesktopShell.Monitors)).Select((m, i) => { var c = s.For(m.Id); return (m.Id, m.Bounds, c.Mode, c.Path, c.Style, Turn: turn + Turns.GetValueOrDefault(m.Id) + (s.DifferentPerMonitor ? i : 0)); }).ToList();
+            if (s.RotateMinutes > 0 && monitors.Any(m => m.Mode is WallpaperMode.Folder or WallpaperMode.Generated)) { Rotation.Interval = TimeSpan.FromMinutes(s.RotateMinutes); Rotation.Start(); }
+            if (monitors.All(m => m.Mode == WallpaperMode.None)) { LiveWallpaper.Hide(); return; }
+
+            var films = new Dictionary<string, string>();
+            foreach (var video in monitors.Where(m => m.Mode == WallpaperMode.Video).Select(m => m.Path).Distinct())
+                try { if (File.Exists(video)) films[video] = await PrepareVideoAsync(video); else Log.Info("Fondo animado: ya no está el archivo"); }
+                catch (Exception ex) { Log.Error("Fondo animado", ex); Unplayable(); } // los códecs de Windows avisan con excepciones muy distintas
+            if (mine != asked) return;
+
             await Sta.Run(() =>
             {
-                DesktopShell.RememberWallpapers(App.Settings);
-                var monitors = DesktopShell.Monitors(); var w = DesktopShell.Wallpaper();
-                var images = mode == WallpaperMode.Folder && Directory.Exists(path) ? Directory.GetFiles(path).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".webp").Order().ToArray() : [];
-                for (int i = 0; i < monitors.Count; i++)
+                DesktopShell.RememberWallpapers(App.Settings); var w = DesktopShell.Wallpaper();
+                foreach (var m in monitors)
                 {
-                    var (id, r) = monitors[i]; int k = n + (each ? i : 0);
-                    var file = mode switch { WallpaperMode.Generated => Generate(style, r.Width, r.Height, 7 + k), WallpaperMode.Folder => images.Length == 0 ? null : images[k % images.Length], _ => path };
-                    if (file is not null && File.Exists(file)) w.SetWallpaper(id, file);
+                    var file = m.Mode switch { WallpaperMode.Generated => Generate(m.Style, m.Bounds.Width, m.Bounds.Height, 7 + m.Turn), WallpaperMode.Folder => FromFolder(m.Path, m.Turn), WallpaperMode.Video => films.ContainsKey(m.Path) ? StillOf(m.Path) : null, WallpaperMode.Image => m.Path, _ => null };
+                    if (file is not null && File.Exists(file) && w.GetWallpaper(m.Id) != file) w.SetWallpaper(m.Id, file);
                 }
                 w.SetPosition(4); // rellenar
                 return 0;
             });
-            LiveWallpaper.Hide(); App.SaveSettings();
+            if (mine != asked) return;
+            LiveWallpaper.Show([.. monitors.Where(m => m.Mode == WallpaperMode.Video && films.ContainsKey(m.Path)).Select(m => (new System.Drawing.Rectangle(m.Bounds.Left, m.Bounds.Top, m.Bounds.Width, m.Bounds.Height), films[m.Path]))], Unplayable);
+            App.SaveSettings();
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException) { Log.Error("Fondo de pantalla", ex); }
         finally { Busy.Release(); }
+
+        static string? FromFolder(string path, int turn)
+        {
+            var images = Directory.Exists(path) ? Directory.GetFiles(path).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".webp").Order().ToArray() : [];
+            return images.Length == 0 ? null : images[turn % images.Length];
+        }
+        static void Unplayable() => App.Current.Dispatcher.BeginInvoke(() => App.Notify("Fondo animado", "Windows no puede reproducir ese archivo. Prueba con un MP4 (H.264)."));
     }
 
-    public static void Stop() { Rotation.Stop(); LiveWallpaper.Hide(); }
+    public static void Stop() { asked++; Rotation.Stop(); LiveWallpaper.Hide(); }
 }

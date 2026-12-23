@@ -134,7 +134,7 @@ public partial class App : Application
     {
         Wallpapers.Stop();
         var l = Settings.Look; l.Dock.Enabled = false; foreach (var w in l.Widgets) w.Enabled = false;
-        l.HideDesktopIcons = Settings.OriginalIconsHidden ?? false; l.AutoHideTaskbar = Settings.OriginalTaskbarAutoHide ?? false; l.Wallpaper.Mode = WallpaperMode.None;
+        l.HideDesktopIcons = Settings.OriginalIconsHidden ?? false; l.AutoHideTaskbar = Settings.OriginalTaskbarAutoHide ?? false; l.Wallpaper.Clear();
         Settings.ReplaceTaskbar = Settings.WinKeyMenu = Settings.ModeBar = Settings.Notices.Enabled = false;
         ApplyDesktop(); DesktopShell.RestoreWallpapers(Settings); Settings.OriginalIconsHidden = Settings.OriginalTaskbarAutoHide = null; SaveSettings();
     }

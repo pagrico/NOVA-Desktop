@@ -141,7 +141,7 @@ public sealed class QuickWindow : Window
         yield return ("Ordenar el escritorio", "Agrupa los archivos sueltos en carpetas", "\uE8CB", "organizar limpiar desktop", () => new Tools.OrganizeWindow(null, KnownFolders.All[0].Path).ShowDialog());
         yield return ("Ordenar Descargas", "Agrupa los archivos sueltos en carpetas", "\uE896", "organizar limpiar downloads", () => new Tools.OrganizeWindow(null, KnownFolders.Downloads).ShowDialog());
         yield return ("Mostrar u ocultar iconos del escritorio", "NOVA", "\uE7F4", "iconos escritorio", () => { App.Settings.Look.HideDesktopIcons = !DesktopShell.IconsHidden; App.SaveSettings(); App.ApplyDesktop(); });
-        yield return ("Siguiente fondo", "Cambia el fondo de pantalla", "\uEB9F", "wallpaper fondo", Wallpapers.Next);
+        yield return ("Siguiente fondo", "Cambia el fondo de pantalla", "\uEB9F", "wallpaper fondo", () => Wallpapers.Next());
         yield return ("Historial del portapapeles", "Lo último que has copiado", "\uE8C8", "clipboard copiar", () => Ui(() => App.ToggleQuick("clip ")));
         foreach (var w in App.Settings.Workspaces) yield return ($"Espacio {w.Name}", "Cambiar de espacio de trabajo", "\uE821", "perfil workspace " + Fuzzy.Fold(w.Name), () => App.SwitchWorkspace(w.Name));
         foreach (var p in Power.All) yield return (p.Name, "Windows", p.Glyph, p.Words, p.Run);

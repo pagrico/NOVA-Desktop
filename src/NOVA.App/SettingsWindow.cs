@@ -125,35 +125,63 @@ public sealed class SettingsWindow : NovaWindow
             Range("Opacidad de los widgets", "Más bajo, más se ve el fondo.", 0.05, 1, L.WidgetOpacity, Pct, v => L.WidgetOpacity = Math.Round(v, 2), 0.05));
     }
 
+    string? wallMonitor;
     UIElement WallpaperPage()
     {
-        var w = L.Wallpaper; var grid = new WrapPanel { Margin = new(-5, 0, -5, 12) };
+        var w = L.Wallpaper; var screens = System.Windows.Forms.Screen.AllScreens; bool each = w.DifferentPerMonitor && screens.Length > 1;
+        // El número es el mismo que en el dock; el orden, el de la mesa.
+        var monitors = each ? DesktopShell.Monitors().Select(m => { int i = Array.FindIndex(screens, s => s.Bounds.Left == m.Bounds.Left && s.Bounds.Top == m.Bounds.Top); return (m.Id, m.Bounds, Number: i + 1, Main: i >= 0 && screens[i].Primary); }).OrderBy(m => m.Bounds.Left).ThenBy(m => m.Bounds.Top).ToList() : [];
+        var main = monitors.FirstOrDefault(m => m.Main).Id ?? monitors.FirstOrDefault().Id;
+        if (monitors.All(m => m.Id != wallMonitor)) wallMonitor = main;
+        var shown = wallMonitor is null ? w : w.For(wallMonitor);
+
+        async Task Use(Action<WallpaperChoice> change)
+        {
+            change(wallMonitor is null ? w : w.Edit(wallMonitor, main!, monitors.Select(m => m.Id))); Apply(false); var applied = Wallpapers.ApplyAsync(w); Refresh();
+            await applied; if (shown.Mode == WallpaperMode.Video || w.Monitors.Values.Append(w).Any(c => c.Mode == WallpaperMode.Video)) if (current == "Fondos") Refresh(); // ya está hecha la miniatura del vídeo
+        }
+
+        var pick = new WrapPanel { Margin = new(-4, 0, -4, 8) };
+        foreach (var m in monitors)
+        {
+            var img = new Border { Height = 96, Width = Math.Clamp(96.0 * m.Bounds.Width / m.Bounds.Height, 54, 260), CornerRadius = new(8) }.Res(Border.BackgroundProperty, "Raised"); _ = Fill(img, w.For(m.Id));
+            var title = $"Monitor {m.Number}" + (m.Main ? " (principal)" : ""); bool on = m.Id == wallMonitor;
+            var b = Make.Button(on ? title + ", elegido" : title, () => { wallMonitor = m.Id; Refresh(); }, ""); b.Padding = new(5); b.Margin = new(4); b.Content = Make.Column(6, img, Make.Text(title, 12.5, dim: !on, bold: on));
+            if (on) { b.BorderThickness = new(1.5); b.Res(BorderBrushProperty, "Accent"); }
+            pick.Children.Add(b);
+        }
+
+        var grid = new WrapPanel { Margin = new(-5, 0, -5, 12) };
+        if (shown.Mode == WallpaperMode.Video)
+        {
+            var img = new Border { Width = 160, Height = 92, CornerRadius = new(10) }.Res(Border.BackgroundProperty, "Raised"); _ = Fill(img, shown);
+            var name = Make.Text(System.IO.Path.GetFileNameWithoutExtension(shown.Path), 12.5); name.MaxWidth = 160; name.TextTrimming = TextTrimming.CharacterEllipsis;
+            grid.Children.Add(new Border { Padding = new(5), Margin = new(4), BorderThickness = new(1.5), CornerRadius = new(12), Child = Make.Column(6, img, name) }.Res(Border.BorderBrushProperty, "Accent"));
+        }
         foreach (var s in Wallpapers.Styles)
         {
-            var img = new Border { Width = 160, Height = 92, CornerRadius = new(10) }.Res(Border.BackgroundProperty, "Raised");
-            _ = Thumb(img, s);
-            var b = Make.Button("Fondo " + s.Name, () => { w.Mode = WallpaperMode.Generated; w.Style = s.Name; Apply(false); _ = Wallpapers.ApplyAsync(w); Refresh(); }, ""); b.Padding = new(5); b.Margin = new(4); b.Content = Make.Column(6, img, Make.Text(s.Name, 12.5));
-            if (w.Mode == WallpaperMode.Generated && w.Style == s.Name) { b.BorderThickness = new(1.5); b.Res(BorderBrushProperty, "Accent"); }
+            var img = new Border { Width = 160, Height = 92, CornerRadius = new(10) }.Res(Border.BackgroundProperty, "Raised"); _ = Fill(img, new() { Mode = WallpaperMode.Generated, Style = s.Name });
+            var b = Make.Button("Fondo " + s.Name, () => _ = Use(c => { c.Mode = WallpaperMode.Generated; c.Style = s.Name; }), ""); b.Padding = new(5); b.Margin = new(4); b.Content = Make.Column(6, img, Make.Text(s.Name, 12.5));
+            if (shown.Mode == WallpaperMode.Generated && shown.Style == s.Name) { b.BorderThickness = new(1.5); b.Res(BorderBrushProperty, "Accent"); }
             grid.Children.Add(b);
         }
-        if (w.Mode == WallpaperMode.Video && System.IO.File.Exists(w.Path) && System.IO.File.Exists(Wallpapers.StillOf(w.Path)))
-        {
-            var img = new Border { Width = 160, Height = 92, CornerRadius = new(10) }; var still = new System.Windows.Media.Imaging.BitmapImage(); still.BeginInit(); still.DecodePixelWidth = 320; still.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; still.UriSource = new(Wallpapers.StillOf(w.Path)); still.EndInit(); img.Background = new ImageBrush(still) { Stretch = Stretch.UniformToFill };
-            var name = Make.Text(System.IO.Path.GetFileNameWithoutExtension(w.Path), 12.5); name.MaxWidth = 160; name.TextTrimming = TextTrimming.CharacterEllipsis;
-            var card = new Border { Padding = new(5), Margin = new(4), BorderThickness = new(1.5), CornerRadius = new(12), Child = Make.Column(6, img, name) }.Res(Border.BorderBrushProperty, "Accent"); grid.Children.Insert(0, card);
-        }
-        return Page("Fondos", "Los fondos de NOVA se dibujan a la resolución exacta de cada monitor.", grid,
-            Make.Row(8, Make.Button("Otra variación", Wallpapers.Next, "Primary", "\uE8B1"),
-                Make.Button("Usar una imagen…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Imágenes|*.jpg;*.jpeg;*.png;*.bmp;*.webp" }; if (d.ShowDialog(this) == true) { w.Mode = WallpaperMode.Image; w.Path = d.FileName; Apply(false); _ = Wallpapers.ApplyAsync(w); Refresh(); } }, "Soft", "\uEB9F"),
-                Make.Button("Usar un vídeo o GIF…", async () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Vídeos y GIF|*.mp4;*.m4v;*.mov;*.wmv;*.webm;*.mkv;*.avi;*.gif" }; if (d.ShowDialog(this) != true) return; w.Mode = WallpaperMode.Video; w.Path = d.FileName; Apply(false); await Wallpapers.ApplyAsync(w); if (current == "Fondos") Refresh(); }, "Soft", "\uE714"),
-                Make.Button("Usar una carpeta…", () => { if (Dialogs.PickFolder("Carpeta de fondos") is { } p) { w.Mode = WallpaperMode.Folder; w.Path = p; if (w.RotateMinutes == 0) w.RotateMinutes = 60; Apply(false); _ = Wallpapers.ApplyAsync(w); Refresh(); } }, "Soft", "\uE8B7")),
-            w.Mode == WallpaperMode.Video ? Toggle("Parar cuando no se ve", "Con algo a pantalla completa o con las ventanas tapando todo el escritorio. Así no gasta mientras juegas.", w.PauseWhenCovered, v => w.PauseWhenCovered = v, false) : new Grid(),
-            w.Mode == WallpaperMode.Video ? Toggle("Parar con batería", null, w.PauseOnBattery, v => w.PauseOnBattery = v, false) : new Grid(),
-            Choice("Cambiar solo", "Pasa a otra imagen de la carpeta o a otra variación.", [("Nunca", 0), ("Cada 15 minutos", 15), ("Cada hora", 60), ("Cada 4 horas", 240), ("Cada día", 1440)], w.RotateMinutes, v => { w.RotateMinutes = v; _ = Wallpapers.ApplyAsync(w); }, false),
-            Toggle("Uno distinto en cada monitor", null, w.DifferentPerMonitor, v => { w.DifferentPerMonitor = v; _ = Wallpapers.ApplyAsync(w); }, false),
-            ActionRow("Recuperar mi fondo anterior", "El que tenías antes de NOVA.", "Recuperar", () => { w.Mode = WallpaperMode.None; Wallpapers.Stop(); DesktopShell.RestoreWallpapers(S); Apply(false); Refresh(); }));
 
-        static async Task Thumb(Border host, Wallpapers.Style s) { var i = await Task.Run(() => Wallpapers.Render(s, 320, 184, 7)); host.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }; }
+        void File(string filter, WallpaperMode mode) { var d = new Microsoft.Win32.OpenFileDialog { Filter = filter }; if (d.ShowDialog(this) == true) _ = Use(c => { c.Mode = mode; c.Path = d.FileName; }); }
+        var next = Make.Button("Otra variación", () => Wallpapers.Next(wallMonitor), "Primary", "\uE8B1"); next.IsEnabled = shown.Mode is WallpaperMode.Generated or WallpaperMode.Folder;
+        bool film = w.Mode == WallpaperMode.Video || monitors.Any(m => w.For(m.Id).Mode == WallpaperMode.Video);
+        return Page("Fondos", "Los fondos de NOVA se dibujan a la resolución exacta de cada monitor.",
+            screens.Length > 1 ? Toggle("Uno distinto en cada monitor", each ? "Elige un monitor y, debajo, su fondo." : "Podrás elegir el fondo de cada pantalla por separado.", w.DifferentPerMonitor, v => { w.DifferentPerMonitor = v; wallMonitor = null; _ = Wallpapers.ApplyAsync(w); Dispatcher.BeginInvoke(Refresh); }, false) : new Grid(),
+            each ? pick : new Grid(), grid,
+            Make.Row(8, next,
+                Make.Button("Usar una imagen…", () => File("Imágenes|*.jpg;*.jpeg;*.png;*.bmp;*.webp", WallpaperMode.Image), "Soft", "\uEB9F"),
+                Make.Button("Usar un vídeo o GIF…", () => File("Vídeos y GIF|*.mp4;*.m4v;*.mov;*.wmv;*.webm;*.mkv;*.avi;*.gif", WallpaperMode.Video), "Soft", "\uE714"),
+                Make.Button("Usar una carpeta…", () => { if (Dialogs.PickFolder("Carpeta de fondos") is { } p) { if (w.RotateMinutes == 0) w.RotateMinutes = 60; _ = Use(c => { c.Mode = WallpaperMode.Folder; c.Path = p; }); } }, "Soft", "\uE8B7")),
+            film ? Toggle("Parar los vídeos que no se ven", "En el monitor que tape una ventana, y en todos con algo a pantalla completa. Así no gasta mientras juegas.", w.PauseWhenCovered, v => w.PauseWhenCovered = v, false) : new Grid(),
+            film ? Toggle("Parar los vídeos con batería", null, w.PauseOnBattery, v => w.PauseOnBattery = v, false) : new Grid(),
+            Choice("Cambiar solo", "Pasa a otra imagen de la carpeta o a otra variación.", [("Nunca", 0), ("Cada 15 minutos", 15), ("Cada hora", 60), ("Cada 4 horas", 240), ("Cada día", 1440)], w.RotateMinutes, v => { w.RotateMinutes = v; _ = Wallpapers.ApplyAsync(w); }, false),
+            ActionRow("Recuperar mi fondo anterior", "El que tenías antes de NOVA.", "Recuperar", () => { w.Clear(); Wallpapers.Stop(); DesktopShell.RestoreWallpapers(S); Apply(false); Refresh(); }));
+
+        static async Task Fill(Border host, WallpaperChoice c) { if (await Modes.Picture(c) is { } i) host.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }; }
     }
 
     UIElement DockPage()

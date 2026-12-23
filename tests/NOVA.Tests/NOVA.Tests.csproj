@@ -11,6 +11,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <ProjectReference Include="..\..\src\NOVA.Core\NOVA.Core.csproj" />
+    <ProjectReference Include="..\..\src\NOVA.App\NOVA.App.csproj" />
     <Using Include="Xunit" />
     <None Include="fixtures\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

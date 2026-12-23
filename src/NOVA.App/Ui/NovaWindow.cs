@@ -1,0 +1,50 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Nova.App.Shell;
+
+namespace Nova.App.Ui;
+
+/// <summary>Ventana con barra de título propia, esquinas de Windows 11 y fondo acrílico en los temas de cristal.</summary>
+public class NovaWindow : Window
+{
+    public static readonly DependencyProperty TitleContentProperty = DependencyProperty.Register(nameof(TitleContent), typeof(object), typeof(NovaWindow));
+    public object? TitleContent { get => GetValue(TitleContentProperty); set => SetValue(TitleContentProperty, value); }
+
+    public NovaWindow()
+    {
+        SetResourceReference(StyleProperty, typeof(NovaWindow));
+        Theme.Changed += Decorate;
+        Closed += (_, _) => Theme.Changed -= Decorate;
+        SourceInitialized += (_, _) => { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!.CompositionTarget.BackgroundColor = Colors.Transparent; Decorate(); };
+    }
+
+    /// <summary>Ventana secundaria sencilla: título a la izquierda y Esc para cerrar.</summary>
+    public NovaWindow(string title, double width, double height, Window? owner = null) : this()
+    {
+        Title = title; Width = width; Height = height;
+        Owner = owner; WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
+        TitleContent = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Margin = new(20, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && e.OriginalSource is not TextBox { Text.Length: > 0 }) Close(); };
+    }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        ((Button)GetTemplateChild("PART_Min")).Click += (_, _) => WindowState = WindowState.Minimized;
+        ((Button)GetTemplateChild("PART_Max")).Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        ((Button)GetTemplateChild("PART_Close")).Click += (_, _) => Close();
+    }
+
+    void Decorate()
+    {
+        var h = new WindowInteropHelper(this).Handle;
+        if (h == 0) return;
+        int dark = Theme.Current.Dark ? 1 : 0, round = 2, backdrop = Theme.Current.Glass ? 3 : 1;
+        Native.DwmSetWindowAttribute(h, 20, ref dark, 4);
+        Native.DwmSetWindowAttribute(h, 33, ref round, 4);
+        Native.DwmSetWindowAttribute(h, 38, ref backdrop, 4); // Windows 10 lo ignora y queda el color del tema
+    }
+}

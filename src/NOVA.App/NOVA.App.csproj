@@ -18,4 +18,5 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="..\NOVA.Core\NOVA.Core.csproj" />
   </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="NOVA.Tests" /></ItemGroup>
 </Project>

@@ -33,7 +33,13 @@ public static class Fuzzy
         if (query.Length < 3) return 0;
         q = 0; int first = -1;
         for (int i = 0; i < folded.Length; i++)
-            if (folded[i] == query[q]) { if (first < 0) first = i; if (++q == query.Length) return Math.Max(1, 150 - 5 * (i - first + 1 - query.Length)); }
+            if (folded[i] == query[q])
+            {
+                if (first < 0) first = i;
+                if (++q < query.Length) continue;
+                int gaps = i - first + 1 - query.Length;
+                return gaps > query.Length ? 0 : 150 - 5 * gaps; // letras demasiado sueltas: es casualidad
+            }
         return 0;
     }
 }

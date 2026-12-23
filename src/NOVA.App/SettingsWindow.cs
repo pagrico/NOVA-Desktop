@@ -1,0 +1,256 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Nova.App.Desktop;
+using Nova.App.Files;
+using Nova.App.Shell;
+using Nova.App.Ui;
+using Nova.Core;
+
+namespace Nova.App;
+
+/// <summary>Ajustes. Cada control se aplica al momento: no hay botón de guardar.</summary>
+public sealed class SettingsWindow : NovaWindow
+{
+    static Settings S => App.Settings;
+    static Look L => App.Settings.Look;
+    readonly ContentControl page = new() { Focusable = false };
+    readonly StackPanel nav = new() { Width = 200, Margin = new(12, 4, 8, 12) };
+    readonly (string Name, string Glyph, Func<UIElement> Build)[] pages;
+    string current = "";
+
+    public SettingsWindow() : base("Ajustes de NOVA", 980, 700)
+    {
+        Icon = App.IconImage;
+        pages = [("Escritorio", "\uE7F4", DesktopPage), ("Apariencia", "\uE790", LookPage), ("Fondos", "\uEB9F", WallpaperPage), ("Dock", "\uE75B", DockPage), ("Widgets", "\uE71D", WidgetPage), ("Espacios", "\uE821", SpacesPage), ("Explorador", "\uE8B7", FilesPage), ("Lanzador", "\uE721", QuickPage), ("Automatizar", "\uE945", AutoPage), ("Actualizar", "\uE895", UpdatePage)];
+        var body = new DockPanel(); DockPanel.SetDock(nav, Dock.Left); body.Children.Add(nav); body.Children.Add(page);
+        Content = body;
+        Open("Escritorio");
+    }
+
+    public void Open(string name)
+    {
+        var p = pages.FirstOrDefault(p => p.Name == name); if (p.Name is null) p = pages[0];
+        current = p.Name; nav.Children.Clear();
+        foreach (var (n, glyph, _) in pages)
+        {
+            var g = Make.Glyph(glyph, 15, n == current ? "Accent" : "Dim"); g.Width = 30;
+            var b = Make.Button(n, () => Open(n), ""); b.Content = Make.Row(0, g, Make.Text(n, 13.5, bold: n == current)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Padding = new(8, 9, 8, 9);
+            if (n == current) b.Res(BackgroundProperty, "Raised");
+            nav.Children.Add(b);
+        }
+        page.Content = p.Build();
+    }
+    void Refresh() => Open(current);
+
+    // ---------- Piezas ----------
+
+    static UIElement Page(string title, string about, params UIElement[] items)
+    {
+        var h = Make.Text(title, 26, bold: true); h.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont"); var a = Make.Text(about, 13, dim: true, wrap: true); a.Margin = new(0, 4, 0, 18);
+        var s = new StackPanel { Margin = new(20, 4, 28, 28), MaxWidth = 760 }; s.Children.Add(h); s.Children.Add(a);
+        foreach (var i in items) { if (i is FrameworkElement f && f.Margin == default) f.Margin = new(0, 0, 0, 10); s.Children.Add(i); }
+        return Make.Scroll(s);
+    }
+
+    static Border Row(string title, string? about, FrameworkElement control)
+    {
+        AutomationProperties.SetName(control, title); control.VerticalAlignment = VerticalAlignment.Center;
+        var left = about is null ? (UIElement)Make.Text(title, 13.5) : Make.Column(2, Make.Text(title, 13.5), Make.Text(about, 12, dim: true, wrap: true));
+        ((FrameworkElement)left).VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)left).Margin = new(0, 0, 20, 0);
+        return Make.Card(Make.Sides(left, control), new(16, 11, 16, 11));
+    }
+
+    static void Apply(bool desktop = true) { App.SaveSettings(); if (desktop) App.ApplyDesktop(); }
+
+    static Border Toggle(string title, string? about, bool value, Action<bool> set, bool desktop = true)
+    { var c = new CheckBox { IsChecked = value }; c.Click += (_, _) => { set(c.IsChecked == true); Apply(desktop); }; return Row(title, about, c); }
+
+    static Border Range(string title, string? about, double min, double max, double value, Func<double, string> show, Action<double> set, double step = 1)
+    {
+        var t = Make.Text(show(value), 12.5, dim: true); t.Width = 58; t.TextAlignment = TextAlignment.Right; var s = new Slider { Minimum = min, Maximum = max, Value = value, Width = 190, SmallChange = step, LargeChange = step * 4, TickFrequency = step, IsSnapToTickEnabled = true };
+        AutomationProperties.SetName(s, title); s.ValueChanged += (_, e) => { set(e.NewValue); t.Text = show(e.NewValue); Apply(); };
+        return Row(title, about, Make.Row(8, s, t));
+    }
+
+    static Border Choice<T>(string title, string? about, (string Name, T Value)[] options, T value, Action<T> set, bool desktop = true)
+    { var c = new ComboBox { ItemsSource = options.Select(o => o.Name).ToList(), SelectedIndex = Array.FindIndex(options, o => EqualityComparer<T>.Default.Equals(o.Value, value)) }; c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(options[c.SelectedIndex].Value); Apply(desktop); } }; return Row(title, about, c); }
+
+    static Border TextRow(string title, string? about, string value, string hint, Action<string> set, double width = 220)
+    { var t = new TextBox { Text = value, Tag = hint, Width = width }; void Commit() { if (t.Text != value) { value = t.Text; set(t.Text); Apply(false); App.RaiseSettings(); } } t.LostKeyboardFocus += (_, _) => Commit(); t.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); }; return Row(title, about, t); }
+
+    static Border ActionRow(string title, string? about, string button, Action run) => Row(title, about, Make.Button(button, run));
+    static string Pct(double v) => $"{v * 100:0} %";
+
+    // ---------- Páginas ----------
+
+    UIElement DesktopPage() => Page("Escritorio", "Todo lo que cambia aquí se puede deshacer. NOVA guarda cómo estaba tu escritorio antes de tocarlo.",
+        Toggle("Ocultar los iconos del escritorio", "Tus archivos siguen en la carpeta Escritorio; solo dejan de verse.", L.HideDesktopIcons, v => L.HideDesktopIcons = v),
+        Toggle("Ocultar la barra de tareas automáticamente", "Aparece al llevar el ratón al borde. Combina bien con el dock.", L.AutoHideTaskbar, v => L.AutoHideTaskbar = v),
+        ActionRow("Ordenar los archivos del escritorio", "Los agrupa en carpetas por tipo. Primero verás qué se mueve y después podrás deshacerlo.", "Ordenar…", () => new Tools.OrganizeWindow(this, KnownFolders.All[0].Path).ShowDialog()),
+        Toggle("Iniciar NOVA con Windows", "Arranca en segundo plano, sin abrir ventanas.", S.StartWithWindows, v => { S.StartWithWindows = v; DesktopShell.SetStartup(v); }, false),
+        Toggle("Animaciones", "Breves y solo mientras interactúas.", S.Animations, v => S.Animations = v, false),
+        ActionRow("Volver a mi escritorio original", "Recupera fondo, iconos y barra de tareas, y apaga dock y widgets.", "Restaurar", () => { if (Dialogs.Confirm(this, "Restaurar escritorio", "Volverás al fondo, los iconos y la barra de tareas que tenías antes de NOVA. Tus espacios guardados no se borran.", "Restaurar")) { App.RestoreOriginal(); Refresh(); } }));
+
+    UIElement LookPage()
+    {
+        var themes = new WrapPanel { Margin = new(-5, 0, -5, 12) };
+        foreach (var t in Theme.All)
+        {
+            bool custom = t.Name == "Custom"; Brush B(string hex) => new SolidColorBrush(Theme.Parse(custom ? L.CustomBackground : hex));
+            var dots = Make.Row(5, new[] { t.Text, t.Dim }.Select(x => (UIElement)new Border { Width = 30, Height = 5, CornerRadius = new(2.5), Background = custom ? Brushes.Gray : B(x) }).Append(new Border { Width = 14, Height = 14, CornerRadius = new(7), Background = new SolidColorBrush(Theme.Parse(custom ? L.Accent : t.Accent)) }).ToArray());
+            var art = new Border { Width = 150, Height = 74, CornerRadius = new(10), Background = B(t.Bg), Child = new Border { Margin = new(12, 12, 12, 12), CornerRadius = new(7), Padding = new(10), Background = B(t.Panel), Child = dots } };
+            var b = Make.Button(t.Name, () => { L.Theme = t.Name; if (!custom) L.Accent = t.Accent; Apply(); Refresh(); }, ""); b.Margin = new(4); b.Padding = new(6); b.Content = Make.Column(6, art, Make.Text(custom ? "A tu gusto" : t.Name, 12.5, bold: L.Theme == t.Name));
+            if (L.Theme == t.Name) { b.BorderThickness = new(1.5); b.Res(BorderBrushProperty, "Accent"); }
+            themes.Children.Add(b);
+        }
+        var colors = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var c in new[] { "#7C8CFF", "#4C9BFF", "#00BFB2", "#5CC98B", "#E0B341", "#F08A4B", "#EF5E6F", "#E26BB5", "#A97BFF", "#C9CED8" })
+        {
+            var b = Make.Button("Color " + c, () => { L.Accent = c; Apply(); Refresh(); }, ""); b.Padding = new(4); b.Content = new Border { Width = 22, Height = 22, CornerRadius = new(11), Background = new SolidColorBrush(Theme.Parse(c)), BorderThickness = new(L.Accent == c ? 2.5 : 0) }.Res(Border.BorderBrushProperty, "Text"); colors.Children.Add(b);
+        }
+        return Page("Apariencia", "Elige un tema y ajústalo a tu gusto. Afecta al explorador, el dock, los widgets y el lanzador.", themes,
+            Row("Color de acento", null, colors),
+            TextRow("Otro color de acento", "En formato hexadecimal.", L.Accent, "#7C8CFF", v => { L.Accent = v; App.ApplyDesktop(); Refresh(); }, 120),
+            L.Theme == "Custom" ? TextRow("Color de fondo", "NOVA calcula el resto para que siempre se lea bien.", L.CustomBackground, "#14161C", v => { L.CustomBackground = v; App.ApplyDesktop(); Refresh(); }, 120) : new Grid(),
+            Range("Redondeo de esquinas", null, 0, 28, L.CornerRadius, v => $"{v:0} px", v => L.CornerRadius = v),
+            Range("Opacidad de los widgets", "Más bajo, más se ve el fondo.", 0.05, 1, L.WidgetOpacity, Pct, v => L.WidgetOpacity = Math.Round(v, 2), 0.05));
+    }
+
+    UIElement WallpaperPage()
+    {
+        var w = L.Wallpaper; var grid = new WrapPanel { Margin = new(-5, 0, -5, 12) };
+        foreach (var s in Wallpapers.Styles)
+        {
+            var img = new Border { Width = 160, Height = 92, CornerRadius = new(10) }.Res(Border.BackgroundProperty, "Raised");
+            _ = Thumb(img, s);
+            var b = Make.Button("Fondo " + s.Name, () => { w.Mode = WallpaperMode.Generated; w.Style = s.Name; Apply(false); _ = Wallpapers.ApplyAsync(w); Refresh(); }, ""); b.Padding = new(5); b.Margin = new(4); b.Content = Make.Column(6, img, Make.Text(s.Name, 12.5));
+            if (w.Mode == WallpaperMode.Generated && w.Style == s.Name) { b.BorderThickness = new(1.5); b.Res(BorderBrushProperty, "Accent"); }
+            grid.Children.Add(b);
+        }
+        return Page("Fondos", "Los fondos de NOVA se dibujan a la resolución exacta de cada monitor.", grid,
+            Make.Row(8, Make.Button("Otra variación", Wallpapers.Next, "Primary", "\uE8B1"),
+                Make.Button("Usar una imagen…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Imágenes|*.jpg;*.jpeg;*.png;*.bmp;*.webp" }; if (d.ShowDialog(this) == true) { w.Mode = WallpaperMode.Image; w.Path = d.FileName; Apply(false); _ = Wallpapers.ApplyAsync(w); Refresh(); } }, "Soft", "\uEB9F"),
+                Make.Button("Usar una carpeta…", () => { if (Dialogs.PickFolder("Carpeta de fondos") is { } p) { w.Mode = WallpaperMode.Folder; w.Path = p; if (w.RotateMinutes == 0) w.RotateMinutes = 60; Apply(false); _ = Wallpapers.ApplyAsync(w); Refresh(); } }, "Soft", "\uE8B7")),
+            Choice("Cambiar solo", "Pasa a otra imagen de la carpeta o a otra variación.", [("Nunca", 0), ("Cada 15 minutos", 15), ("Cada hora", 60), ("Cada 4 horas", 240), ("Cada día", 1440)], w.RotateMinutes, v => { w.RotateMinutes = v; _ = Wallpapers.ApplyAsync(w); }, false),
+            Toggle("Uno distinto en cada monitor", null, w.DifferentPerMonitor, v => { w.DifferentPerMonitor = v; _ = Wallpapers.ApplyAsync(w); }, false),
+            ActionRow("Recuperar mi fondo anterior", "El que tenías antes de NOVA.", "Recuperar", () => { w.Mode = WallpaperMode.None; Wallpapers.Stop(); DesktopShell.RestoreWallpapers(S); Apply(false); Refresh(); }));
+
+        static async Task Thumb(Border host, Wallpapers.Style s) { var i = await Task.Run(() => Wallpapers.Render(s, 320, 184, 7)); host.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }; }
+    }
+
+    UIElement DockPage()
+    {
+        var d = L.Dock; var screens = System.Windows.Forms.Screen.AllScreens;
+        return Page("Dock", "Arrastra aplicaciones, carpetas o archivos encima para añadirlos. Arrastra dentro para reordenar.",
+            Toggle("Mostrar el dock", null, d.Enabled, v => d.Enabled = v),
+            Choice("Posición", null, [("Abajo", DockEdge.Bottom), ("Arriba", DockEdge.Top), ("Izquierda", DockEdge.Left), ("Derecha", DockEdge.Right)], d.Edge, v => d.Edge = v),
+            screens.Length > 1 ? Choice("Monitor", null, [.. screens.Select((s, i) => ($"{i + 1} · {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (principal)" : "")}", i))], d.Monitor, v => d.Monitor = v) : new Grid(),
+            Choice("Ocultar", "Inteligente: se aparta solo cuando una ventana lo tapa.", [("Nunca", DockHide.Never), ("Inteligente", DockHide.Smart), ("Siempre", DockHide.Always)], d.Hide, v => d.Hide = v),
+            Range("Tamaño de los iconos", null, 28, 84, d.IconSize, v => $"{v:0} px", v => d.IconSize = v, 2),
+            Range("Ampliación al pasar el ratón", null, 1, 2, d.Magnify, v => $"{v:0.00}×", v => d.Magnify = Math.Round(v, 2), 0.05),
+            Range("Opacidad", null, 0.05, 1, d.Opacity, Pct, v => d.Opacity = Math.Round(v, 2), 0.05),
+            Range("Separación del borde", null, 0, 40, d.Margin, v => $"{v:0} px", v => d.Margin = v),
+            Toggle("Mostrar las aplicaciones abiertas", "Aunque no estén fijadas.", d.ShowRunning, v => d.ShowRunning = v),
+            Toggle("Mostrar nombres", null, d.ShowLabels, v => d.ShowLabels = v),
+            ActionRow("Añadir una aplicación", null, "Elegir…", () => { var f = new Microsoft.Win32.OpenFileDialog { Filter = "Aplicaciones|*.exe;*.lnk;*.url|Todos los archivos|*.*", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), DereferenceLinks = false }; if (f.ShowDialog(this) == true) App.PinToDock(f.FileName); }));
+    }
+
+    UIElement WidgetPage()
+    {
+        var rows = new StackPanel();
+        foreach (var k in Widgets.All)
+        {
+            var s = L.Widgets.FirstOrDefault(w => w.Type == k.Type);
+            var c = new CheckBox { IsChecked = s?.Enabled == true }; AutomationProperties.SetName(c, k.Title);
+            c.Click += (_, _) => { s = L.Widgets.FirstOrDefault(w => w.Type == k.Type); if (s is null) L.Widgets.Add(s = new() { Type = k.Type }); s.Enabled = c.IsChecked == true; Apply(); };
+            var r = Make.Sides(Make.Row(12, Make.Glyph(k.Glyph, 16, "Accent"), Make.Text(k.Title, 13.5)), c); r.Margin = new(0, 6, 0, 6); rows.Children.Add(r);
+        }
+        return Page("Widgets", "Arrástralos donde quieras. Con Ctrl y la rueda del ratón cambias su tamaño.", Make.Card(rows),
+            Toggle("Bloquear posición", "Evita moverlos sin querer.", S.LockWidgets, v => S.LockWidgets = v, false),
+            TextRow("Ciudad para el tiempo", "Se envía a open-meteo.com para pedir la previsión. En blanco, no se consulta nada.", S.WeatherCity, "Por ejemplo, Madrid", v => S.WeatherCity = v),
+            Range("Minutos de concentración (Pomodoro)", null, 5, 90, S.PomodoroMinutes, v => $"{v:0} min", v => S.PomodoroMinutes = (int)v, 5),
+            Choice("Actualizar datos del sistema", "Sin widgets de sistema no se mide nada.", [("Cada segundo", 1), ("Cada 2 segundos", 2), ("Cada 5 segundos", 5), ("Cada 10 segundos", 10)], S.MonitorSeconds, v => S.MonitorSeconds = v, false));
+    }
+
+    UIElement SpacesPage()
+    {
+        var items = new List<UIElement>();
+        foreach (var w in S.Workspaces.ToList())
+        {
+            bool on = w.Name == S.ActiveWorkspace; var apps = new TextBox { Text = string.Join(", ", w.TriggerApps), Tag = "Activar al abrir: steam, photoshop…", Margin = new(0, 10, 0, 0) }; AutomationProperties.SetName(apps, $"Aplicaciones que activan {w.Name}");
+            apps.LostKeyboardFocus += (_, _) => { w.TriggerApps = [.. apps.Text.Split([',', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a)]; Apply(false); };
+            var name = Make.Row(10, new Border { Width = 14, Height = 14, CornerRadius = new(7), Background = new SolidColorBrush(Theme.Parse((on ? L : w.Look).Accent)) }, Make.Text(w.Name, 15, bold: true), Make.Text($"{w.Look.Theme} · {w.Look.Widgets.Count(x => x.Enabled) switch { 0 => "sin widgets", 1 => "1 widget", var n => n + " widgets" }}", 12, dim: true));
+            var actions = Make.Row(4, on ? Make.Text("Activo", 12.5, dim: true) : Make.Button("Activar", () => { App.SwitchWorkspace(w.Name); Refresh(); }), Make.Icon("\uE8AC", $"Renombrar {w.Name}", () => { if (Dialogs.Prompt(this, "Renombrar", "Nombre del espacio:", w.Name) is { } n && S.Workspaces.All(x => x.Name != n)) { if (on) S.ActiveWorkspace = n; w.Name = n; Apply(false); Refresh(); } }, 13),
+                on ? new Grid() : Make.Icon("\uE74D", $"Eliminar {w.Name}", () => { if (Dialogs.Confirm(this, "Eliminar espacio", $"Se eliminará «{w.Name}». Tus archivos y aplicaciones no se tocan.", "Eliminar")) { S.Workspaces.Remove(w); Apply(false); Refresh(); } }, 13));
+            items.Add(Make.Card(Make.Column(0, Make.Sides(name, actions), apps)));
+        }
+        items.Add(Make.Button("Guardar el aspecto actual como espacio nuevo…", () =>
+        {
+            if (Dialogs.Prompt(this, "Espacio nuevo", "Ponle un nombre:", "Mi espacio") is not { } n) return;
+            if (S.Workspaces.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) { Dialogs.Error(this, "Ese nombre ya existe", "Elige otro nombre para el espacio."); return; }
+            App.StoreActiveLook(); S.Workspaces.Add(new() { Name = n, Look = SettingsStore.Clone(L) }); S.ActiveWorkspace = n; Apply(false); Refresh();
+        }, "Primary", "\uE710"));
+        ((FrameworkElement)items[^1]).HorizontalAlignment = HorizontalAlignment.Left;
+        return Page("Espacios de trabajo", "Cada espacio recuerda su tema, fondo, dock y widgets. Los cambios que hagas se guardan en el espacio activo.", [.. items]);
+    }
+
+    UIElement FilesPage() => Page("Explorador", "NOVA Files funciona junto al Explorador de Windows; no lo sustituye.",
+        TextRow("Atajo para abrirlo", "En blanco para desactivarlo.", S.FilesHotkey, "Win+Shift+E", v => { S.FilesHotkey = v; App.RegisterHotkeys(this); }, 150),
+        Toggle("Abrir comprimidos como carpetas", "ZIP, 7Z, RAR, TAR… con doble clic, sin extraer.", S.Files.OpenArchivesAsFolders, v => S.Files.OpenArchivesAsFolders = v, false),
+        Toggle("Mostrar extensiones", null, S.Files.ShowExtensions, v => S.Files.ShowExtensions = v, false),
+        Toggle("Mostrar archivos ocultos", null, S.Files.ShowHidden, v => S.Files.ShowHidden = v, false),
+        Toggle("Recuperar las pestañas al abrir", null, S.Files.RestoreSession, v => S.Files.RestoreSession = v, false),
+        ActionRow("Borrar recientes y búsquedas", "Vacía la lista de la pantalla de inicio.", "Borrar", () => { S.Files.Recent.Clear(); S.Files.Searches.Clear(); Apply(false); }));
+
+    UIElement QuickPage() => Page("Lanzador", "Un atajo y escribes lo que quieras abrir, buscar o calcular.",
+        TextRow("Atajo del lanzador", "Por ejemplo Alt+Space o Ctrl+Space.", S.Hotkey, "Alt+Space", v => { S.Hotkey = v; App.RegisterHotkeys(this); }, 150),
+        Toggle("Historial del portapapeles", "Escribe «clip» en el lanzador. Se guarda solo en memoria e ignora lo que marcan los gestores de contraseñas.", S.ClipboardHistory, v => { S.ClipboardHistory = v; if (!v) Quick.ClipboardHistory.Items.Clear(); }, false),
+        ActionRow("Olvidar lo aprendido", "NOVA ordena los resultados según lo que más usas. Solo se guarda en este equipo.", "Olvidar", () => { S.Usage.Clear(); Apply(false); }),
+        Make.Card(Make.Text("app  aplicaciones\nfile  archivos\nfolder  carpetas\nweb  direcciones y búsquedas\ncalc  cálculos (15% de 200, sqrt(2)…)\nsystem  Windows y NOVA\nclip  portapapeles", 13, dim: true, wrap: true)));
+
+    UIElement AutoPage()
+    {
+        var rules = new StackPanel();
+        foreach (var r in S.Rules.ToList())
+        {
+            var ext = new TextBox { Text = r.Extensions, Tag = "pdf, docx", Width = 150 }; AutomationProperties.SetName(ext, "Extensiones"); ext.LostKeyboardFocus += (_, _) => { r.Extensions = ext.Text; Apply(false); };
+            var dest = Make.Button(r.Destination.Length > 0 ? r.Destination : "Elegir carpeta…", () => { if (Dialogs.PickFolder("Mover a…", r.Destination) is { } p) { r.Destination = p; Apply(false); Refresh(); } });
+            var row = Make.Sides(Make.Row(10, ext, Make.Glyph("\uE72A", 12, "Dim"), dest), Make.Icon("\uE711", "Quitar regla", () => { S.Rules.Remove(r); Apply(false); Refresh(); }, 11)); row.Margin = new(0, 4, 0, 4); rules.Children.Add(row);
+        }
+        if (S.Rules.Count == 0) rules.Children.Add(Make.Text("Sin reglas todavía. Ejemplo: pdf → Documentos\\PDF", 13, dim: true));
+        var add = Make.Button("Añadir regla", () => { S.Rules.Add(new()); Apply(false); Refresh(); }, "Soft", "\uE710"); add.HorizontalAlignment = HorizontalAlignment.Left;
+        return Page("Automatizar", "Reglas sencillas que trabajan por ti. Nunca borran nada y se pueden deshacer.", Make.Card(rules), add,
+            Toggle("Aplicar las reglas a Descargas en cuanto termine cada descarga", "Solo mueve los tipos que tengan regla.", S.AutoOrganizeDownloads, v => { S.AutoOrganizeDownloads = v; App.WatchDownloads(); }, false),
+            Row("Cambiar de espacio al abrir una aplicación", "Se configura en cada espacio; al cerrarla vuelve el anterior.", Make.Button("Ir a Espacios", () => Open("Espacios"))));
+    }
+
+    UIElement UpdatePage()
+    {
+        var state = Make.Text(Updates.Available is { } a ? $"Versión {a} disponible" : "Pulsa para buscar una versión nueva.", 14, bold: true, wrap: true); var notes = Make.Text(Updates.Notes, 13, dim: true, wrap: true); var bar = new ProgressBar { Visibility = Visibility.Collapsed, Margin = new(0, 12, 0, 0) };
+        Button go = null!;
+        go = Make.Button(Updates.Available is null ? "Buscar actualización" : "Actualizar ahora", async () =>
+        {
+            go.IsEnabled = false;
+            try
+            {
+                if (Updates.Available is null)
+                {
+                    if (!Updates.CanUpdate) { state.Text = "Esta copia no se instaló con el instalador, así que no puede actualizarse sola."; return; }
+                    state.Text = "Buscando…"; var v = await Updates.CheckAsync();
+                    if (v is null) { state.Text = "Ya tienes la última versión."; return; }
+                    Refresh(); return;
+                }
+                bar.Visibility = Visibility.Visible; await Updates.InstallAsync(p => Dispatcher.BeginInvoke(() => { bar.Value = p; state.Text = p < 100 ? $"Descargando… {p} %" : "Instalando y reiniciando…"; }));
+            }
+            catch (Exception ex) { Log.Error("Actualización", ex); state.Text = "No se ha podido actualizar. Tu versión actual sigue intacta. " + ex.Message; }
+            finally { go.IsEnabled = true; }
+        }, "Primary", "\uE895");
+        go.HorizontalAlignment = HorizontalAlignment.Left; go.Margin = new(0, 16, 0, 0); notes.Margin = new(0, 8, 0, 0);
+        return Page("Actualizar", $"NOVA Desktop {Updates.CurrentVersion}", Make.Card(Make.Column(0, state, notes, bar, go), new(20)),
+            Toggle("Avisarme cuando haya una versión nueva", "Consulta GitHub al arrancar y una vez al día.", S.CheckUpdates, v => S.CheckUpdates = v, false),
+            ActionRow("Registros", "Útiles si algo falla.", "Abrir carpeta", () => { System.IO.Directory.CreateDirectory(Log.Folder); App.OpenFiles(Log.Folder); }));
+    }
+}

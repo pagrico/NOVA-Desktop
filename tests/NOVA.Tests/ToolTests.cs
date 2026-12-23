@@ -50,6 +50,8 @@ public class ToolTests
         Assert.True(S("Visual Studio Code", "vsc") > S("Curvas canvas", "vsc"));
         Assert.True(S("Configuración", "configuracion") == 1000);
         Assert.Equal(0, S("Steam", "xyz"));
+        Assert.Equal(0, S("billboards_cache", "bloc"));
+        Assert.True(S("Photoshop", "phtshp") > 0);
     }
 
     [Fact]

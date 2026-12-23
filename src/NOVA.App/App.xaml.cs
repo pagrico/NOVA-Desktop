@@ -40,7 +40,7 @@ public partial class App : Application
         Hub.ClipboardChanged += ClipboardHistory.Capture;
         Hub.DrivesChanged += OnDrives;
         Hub.DisplayChanged += () => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Settings.FirstRun) return; Dock?.Rebuild(); Desktop.ModeBar.Apply(); PlaceWidgets(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); });
-        Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => ApplyDesktop()); };
+        Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => { ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }); };
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) && !Settings.FirstRun) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { Desktop.ModeBar.Apply(); PlaceWidgets(); }); };
         CreateTray(); RegisterHotkeys(null); WatchDownloads();
         triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => CheckTriggers(), Dispatcher);

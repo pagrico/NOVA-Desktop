@@ -33,7 +33,7 @@ static class Modes
             try
             {
                 if (mode == WallpaperMode.Generated) { var r = Wallpapers.Render(Wallpapers.Styles.FirstOrDefault(x => x.Name == style) ?? Wallpapers.Styles[0], 288, 162, 7); r.Freeze(); return (ImageSource)r; }
-                var file = mode == WallpaperMode.Folder && Directory.Exists(path) ? Directory.EnumerateFiles(path).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp").Order().FirstOrDefault() : mode == WallpaperMode.Image ? path : null;
+                var file = mode == WallpaperMode.Folder && Directory.Exists(path) ? Directory.EnumerateFiles(path).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp").Order().FirstOrDefault() : mode == WallpaperMode.Image ? path : mode == WallpaperMode.Video && File.Exists(path) ? Wallpapers.StillOf(path) : null;
                 if (file is null || !File.Exists(file)) return null;
                 var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 288; b.UriSource = new(file); b.EndInit(); b.Freeze(); return b;
             }

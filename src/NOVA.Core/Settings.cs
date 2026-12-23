@@ -7,7 +7,7 @@ public enum DockEdge { Bottom, Top, Left, Right }
 public enum DockHide { Never, Smart, Always }
 public enum FileView { Details, Compact, Icons, Gallery }
 public enum AppOrder { Manual, Name, MostUsed }
-public enum WallpaperMode { None, Generated, Image, Folder }
+public enum WallpaperMode { None, Generated, Image, Folder, Video }
 
 public sealed class DockItem
 {
@@ -85,6 +85,9 @@ public sealed class WallpaperSettings
     public string Style { get; set; } = "Aurora";
     public int RotateMinutes { get; set; }
     public bool DifferentPerMonitor { get; set; }
+    /// <summary>Solo con un vídeo o un GIF.</summary>
+    public bool PauseWhenCovered { get; set; } = true;
+    public bool PauseOnBattery { get; set; } = true;
 }
 
 /// <summary>Todo lo que cambia al pasar de un espacio de trabajo a otro.</summary>

@@ -1,11 +1,15 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Nova.App.Shell;
 using Nova.App.Ui;
 using Nova.Core;
+using Windows.Media.Editing;
+using Windows.Storage;
 
 namespace Nova.App.Desktop;
 
@@ -96,6 +100,45 @@ static class Wallpapers
         return file;
     }
 
+    static string CacheOf(string video, string extension) => Path.Combine(AppPaths.Data, "fondos", $"video-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{video}|{File.GetLastWriteTimeUtc(video).Ticks}")))[..16]}{extension}");
+    /// <summary>La imagen fija de un vídeo o GIF: es el fondo que ve Windows mientras el vídeo no está. Puede no existir aún.</summary>
+    public static string StillOf(string video) => CacheOf(video, ".jpg");
+
+    /// <returns>El archivo que se reproduce: el propio vídeo, o el GIF ya convertido.</returns>
+    static async Task<string> PrepareVideoAsync(string video)
+    {
+        var (still, play) = (StillOf(video), Path.GetExtension(video).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? CacheOf(video, ".mp4") : video);
+        Directory.CreateDirectory(Path.GetDirectoryName(still)!);
+        if (play != video && !File.Exists(play)) await Task.Run(() => GifVideo.ConvertAsync(video, play));
+        if (!File.Exists(still))
+            try
+            {
+                var film = new MediaComposition(); film.Clips.Add(await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(play)));
+                // A un tercio y no al principio: muchos vídeos empiezan en negro.
+                using var frame = await film.GetThumbnailAsync(film.Duration / 3, 0, 0, VideoFramePrecision.NearestFrame);
+                using (var f = File.Create(still + ".part")) await frame.AsStreamForRead().CopyToAsync(f);
+                File.Move(still + ".part", still, true);
+            }
+            catch (Exception ex) when (ex is COMException or ArgumentException or NotSupportedException) { Log.Info("Imagen fija del vídeo: " + ex.Message); } // se queda el fondo que hubiera debajo
+        foreach (var mine in new[] { still, play }) if (mine != video && File.Exists(mine)) File.SetLastWriteTimeUtc(mine, DateTime.UtcNow);
+        foreach (var old in new DirectoryInfo(Path.GetDirectoryName(still)!).GetFiles("video-*").OrderByDescending(f => f.LastWriteTimeUtc).Skip(12)) try { old.Delete(); } catch (IOException) { }
+        return play;
+    }
+
+    static async Task ApplyVideoAsync(string video)
+    {
+        if (!File.Exists(video)) { Log.Info("Fondo animado: ya no está el archivo"); LiveWallpaper.Hide(); return; }
+        try
+        {
+            var play = await PrepareVideoAsync(video); var still = StillOf(video);
+            if (App.Settings.Look.Wallpaper is not { Mode: WallpaperMode.Video } now || now.Path != video) return; // cambió mientras se preparaba
+            if (File.Exists(still)) await Sta.Run(() => { DesktopShell.RememberWallpapers(App.Settings); var w = DesktopShell.Wallpaper(); foreach (var (id, _) in DesktopShell.Monitors()) if (w.GetWallpaper(id) != still) w.SetWallpaper(id, still); w.SetPosition(4); return 0; });
+            LiveWallpaper.Show(play, () => Failed()); App.SaveSettings();
+        }
+        catch (Exception ex) { Log.Error("Fondo animado", ex); LiveWallpaper.Hide(); Failed(); } // los códecs de Windows avisan con excepciones muy distintas
+        static void Failed() => App.Current.Dispatcher.BeginInvoke(() => App.Notify("Fondo animado", "Windows no puede reproducir ese archivo. Prueba con un MP4 (H.264)."));
+    }
+
     static readonly DispatcherTimer Rotation = new();
     static int turn;
     static readonly SemaphoreSlim Busy = new(1);
@@ -108,11 +151,12 @@ static class Wallpapers
     {
         Rotation.Stop();
         if (s.RotateMinutes > 0 && s.Mode is WallpaperMode.Folder or WallpaperMode.Generated) { Rotation.Interval = TimeSpan.FromMinutes(Math.Max(1, s.RotateMinutes)); Rotation.Start(); }
-        if (s.Mode == WallpaperMode.None) return;
+        if (s.Mode == WallpaperMode.None) { LiveWallpaper.Hide(); return; }
         await Busy.WaitAsync();
         try
         {
             int n = turn; var (mode, path, style, each) = (s.Mode, s.Path, s.Style, s.DifferentPerMonitor);
+            if (mode == WallpaperMode.Video) { await ApplyVideoAsync(path); return; }
             await Sta.Run(() =>
             {
                 DesktopShell.RememberWallpapers(App.Settings);
@@ -127,11 +171,11 @@ static class Wallpapers
                 w.SetPosition(4); // rellenar
                 return 0;
             });
-            App.SaveSettings();
+            LiveWallpaper.Hide(); App.SaveSettings();
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException) { Log.Error("Fondo de pantalla", ex); }
         finally { Busy.Release(); }
     }
 
-    public static void Stop() => Rotation.Stop();
+    public static void Stop() { Rotation.Stop(); LiveWallpaper.Hide(); }
 }

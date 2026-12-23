@@ -59,6 +59,9 @@ static class WindowTracker
         return Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) != 0 || cloaked == 0;
     }
 
+    /// <summary>Ventana que de verdad tapa lo que tiene debajo; las capas de juegos y grabadoras ocupan toda la pantalla, pero son transparentes.</summary>
+    public static bool Hides(nint h) => IsAppWindow(h) && !Native.IsIconic(h) && (Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE) & (0x20 | Native.WS_EX_NOACTIVATE)) == 0;
+
     public static string? Text(IPropertyStore store, Guid format, int id)
     {
         store.GetValue(new PROPERTYKEY { fmt = format, pid = id }, out var v);

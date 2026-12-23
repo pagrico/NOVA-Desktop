@@ -32,8 +32,10 @@ static class WindowTracker
             bool store = Path.GetFileName(exe).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
             var id = AppId(h);
             if (store && id is null) return true;
+            // Las empaquetadas con su propio exe solo se pueden volver a abrir por su identificador.
+            if (!store && exe.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) && PackagedId(pid) is { } packaged) { store = true; id = packaged; }
             var launch = store ? @"shell:AppsFolder\" + id : exe;
-            if (!apps.TryGetValue(launch, out var app)) apps[launch] = app = new(launch, exe, id, store ? WindowTitle(h) : NameOf(exe), []);
+            if (!apps.TryGetValue(launch, out var app)) apps[launch] = app = new(launch, exe, id, store ? NameOf(launch) : NameOf(exe), []);
             app.Windows.Add(h);
             return true;
         }, 0);
@@ -62,13 +64,19 @@ static class WindowTracker
         finally { Marshal.ReleaseComObject(store); }
     }
 
-    static string WindowTitle(nint h) { var s = new System.Text.StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(nint h, System.Text.StringBuilder s, int n);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(nint process, ref int length, System.Text.StringBuilder id);
+    static string? PackagedId(uint pid)
+    {
+        var p = Native.OpenProcess(0x1000, false, pid);
+        if (p == 0) return null;
+        try { int n = 256; var s = new System.Text.StringBuilder(n); return GetApplicationUserModelId(p, ref n, s) == 0 ? s.ToString() : null; }
+        finally { Native.CloseHandle(p); }
+    }
 
     static string NameOf(string exe)
     {
         if (Names.TryGetValue(exe, out var n)) return n;
-        try { n = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { }
+        if (exe.StartsWith("shell:")) n = ShellOps.DisplayName(exe); else try { n = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { }
         return Names[exe] = string.IsNullOrWhiteSpace(n) ? Path.GetFileNameWithoutExtension(exe) : n;
     }
 

@@ -44,7 +44,7 @@ Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP co
 
 - Crear comprimidos con contraseña, y modificar 7Z o RAR (los ZIP sí se modifican).
 - Firma digital del instalador: requiere un certificado de pago.
-- El dock no se maneja con teclado; todo lo que ofrece está también en el lanzador.
+- El dock funciona con lectores de pantalla y control por voz, pero no se recorre con el teclado; todo lo que ofrece está también en el lanzador.
 - Los emoji del tiempo salen en un solo color (limitación de WPF).
 - Falta comprobar en uso real: aviso de unidad USB, orden automático de Descargas, historial del portapapeles, widget multimedia con música y monitores con escalas distintas.
 - Fuera de esta versión: fondos de vídeo, herramientas de desarrollo (Git, SSH) y extensiones.

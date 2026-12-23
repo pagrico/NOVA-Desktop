@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -108,9 +110,10 @@ public sealed class DockWindow : Window
         var picture = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
         var dot = new Ellipse { Width = 4, Height = 4, Visibility = app is null ? Visibility.Hidden : Visibility.Visible }.Res(Shape.FillProperty, "Accent");
-        var box = new Canvas { Width = size, Height = size, Margin = Horizontal ? new(5, 0, 5, 0) : new(0, 5, 0, 5), Background = Brushes.Transparent, Children = { picture, dot } };
-        AutomationProperties.SetName(box, name);
+        var box = new DockButton { Width = size, Height = size, Margin = Horizontal ? new(5, 0, 5, 0) : new(0, 5, 0, 5), Background = Brushes.Transparent, Children = { picture, dot } };
+        AutomationProperties.SetName(box, name); AutomationProperties.SetHelpText(box, app is null ? "" : "Abierta");
         var slot = new Slot { Path = path, Name = name, Pinned = pinned, App = app, Box = box, Picture = picture, Dot = dot };
+        box.Pressed = () => Click(slot, false);
         Position(slot);
         Point? grab = null;
         box.MouseLeftButtonDown += (_, e) => grab = e.GetPosition(this);
@@ -327,5 +330,19 @@ public sealed class DockWindow : Window
             running = now;
             if (now.Count != before.Count || now.Any(n => !before.TryGetValue(n.Launch, out var o) || !o.SequenceEqual(n.Windows.Order()))) Rebuild();
         }
+    }
+}
+
+/// <summary>Icono del dock como botón para lectores de pantalla y control por voz.</summary>
+sealed class DockButton : Canvas
+{
+    public Action? Pressed;
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    sealed class Peer(DockButton owner) : FrameworkElementAutomationPeer(owner), IInvokeProvider
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Button;
+        public override object? GetPattern(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPattern(p);
+        public void Invoke() => owner.Dispatcher.BeginInvoke(() => owner.Pressed?.Invoke());
     }
 }

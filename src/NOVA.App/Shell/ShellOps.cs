@@ -75,6 +75,13 @@ static class ShellOps
     static IShellItem Item(string path) { SHCreateItemFromParsingName(path, 0, typeof(IShellItem).GUID, out var i); return i; }
     static string? PathOf(IShellItem? i) => i is not null && i.GetDisplayName(0x80058000, out var p) == 0 ? p : null;
 
+    /// <summary>Nombre que muestra Windows: «WhatsApp» y no «WhatsApp.Root».</summary>
+    public static string? DisplayName(string path)
+    {
+        try { return Item(path).GetDisplayName(0, out var n) == 0 ? n : null; }
+        catch (Exception ex) when (ex is COMException or IOException or ArgumentException) { return null; }
+    }
+
     const uint AllowUndo = 0x40, NoConfirmMkdir = 0x200, NoConfirmation = 0x10, RenameOnCollision = 8, WantNukeWarning = 0x4000, RecycleOnDelete = 0x80000;
 
     /// <summary>Rutas creadas en el destino (vacío si el usuario canceló todo).</summary>

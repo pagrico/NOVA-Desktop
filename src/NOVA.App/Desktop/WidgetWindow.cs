@@ -96,6 +96,10 @@ public sealed class WidgetWindow : Window
             m.Items.Insert(2, Make.Item("Cambiar nombre…", () => { if (Dialogs.Prompt(null, "Cambiar nombre", "Nombre:", Settings.Group)?.Trim() is { Length: > 0 } n) Change(() => Settings.Group = n); }, "\uE8AC"));
             m.Items.Insert(3, Make.Item("Mostrar el nombre", () => Change(() => Settings.HideNames ^= true), check: !Settings.HideNames)); m.Items.Insert(4, new Separator());
         }
+        if (kind.Type == "screens" && Screens.Exe is not null)
+        {
+            m.Items.Insert(0, Make.Item("Siguiente modo", Screens.Next, "\uE8AB")); m.Items.Insert(1, Make.Item("Abrir Lanzadera", Screens.Open, "\uE8A7")); m.Items.Insert(2, new Separator());
+        }
         if (kind.Type == "apps")
         {
             int at = 0; m.Items.Insert(at++, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));

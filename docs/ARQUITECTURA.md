@@ -18,6 +18,7 @@ La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: m�
 - **Lo del escritorio va debajo.** Widgets y barra de modos usan `DesktopLayer`: las ventanas los tapan y no quitan el foco. Por eso la barra no aparece sobre un juego o una ventana maximizada; ahí se cambia de modo desde el menú.
 - **Grupos de aplicaciones.** El contenido (`AppGroups`) es común a todos los espacios; cada espacio decide si muestra el grupo y dónde.
 - **Webs.** `WebLinks` solo admite direcciones http y https. `WebIcons` pide el logo a la propia web, una vez, y lo guarda en `logos`; no se usa ningún servicio de iconos de terceros. Si la web lo niega (Crunchyroll), se dibuja su inicial.
+- **Lanzadera**: el widget Pantallas lee `%APPDATA%\Lanzadera\modos.json` (`modes`, `lastMode`) sin escribir nunca en él y pide el cambio con `Lanzadera.exe --modo <id>`, como sus accesos directos. Sin Lanzadera instalada no se ofrece. El modo marcado es el último aplicado, no una lectura de las pantallas.
 - **Ventanas propias en el dock.** `NovaWindow.Opened` las registra: sin barra de Windows, una ventana minimizada solo puede volver desde ahí.
 - **La barra de Windows se oculta, no se elimina** (`Shell/Taskbar.cs`). Un segundo proceso de NOVA espera a que el principal termine y la devuelve aunque haya sido por un fallo. Sin dock no se oculta. Los avisos y los iconos junto al reloj siguen siendo de Windows: el centro de control los enseña un momento.
 - **La tecla Windows se escucha con un gancho de teclado** en un hilo propio (`Shell/WinKey.cs`). Solo actúa con la tecla sola y con Windows+A; no guarda ni registra lo que se teclea, y en Escritorio remoto deja pasar todo.
@@ -55,6 +56,7 @@ Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP co
 - El dock funciona con lectores de pantalla y control por voz, pero no se recorre con el teclado; todo lo que ofrece está también en el lanzador.
 - El centro de control enciende y apaga Bluetooth, pero conectar un dispositivo concreto se hace en la pantalla de Windows: no hay forma pública de hacerlo desde otra aplicación.
 - El brillo se ajusta en monitores externos (DDC/CI, o el nivel de blanco de Windows si la pantalla está en HDR); la pantalla interna de un portátil no.
+- Widget Pantallas: probado con una Lanzadera simulada; falta comprobar un cambio real y el arranque con Lanzadera cerrada.
 - El dock está en un solo monitor.
 - Los emoji del tiempo salen en un solo color (limitación de WPF).
 - Falta comprobar los widgets y la barra de modos con monitores de escala distinta entre sí, y soltar en un grupo archivos desde el Explorador.

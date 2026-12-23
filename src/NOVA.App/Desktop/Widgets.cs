@@ -23,11 +23,11 @@ public static class Widgets
         new("clock", "Reloj", "\uE917", 3, 2, false, false, Clock), new("calendar", "Calendario", "\uE787", 3, 3, false, false, Calendar), new("weather", "El tiempo", "\uE706", 3, 2, false, false, Weather),
         new("notes", "Notas", "\uE70B", 3, 2, true, true, Notes), new("todo", "Tareas", "\uE73A", 3, 3, true, true, Todo), new("pomodoro", "Pomodoro", "\uE916", 2, 2, false, false, Pomodoro),
         new("system", "Sistema", "\uE950", 3, 2, false, false, SystemRings), new("network", "Red", "\uE968", 3, 2, false, false, Network), new("disks", "Discos", "\uEDA2", 3, 2, true, false, Disks), new("media", "Multimedia", "\uE8D6", 3, 2, false, false, MediaPlayer),
-        new("apps", "Aplicaciones", "\uE71D", 4, 3, true, false, Groups.Build), new("web", "Tarjeta", "\uE774", 2, 1, true, false, Cards.Build),
+        new("apps", "Aplicaciones", "\uE71D", 4, 3, true, false, Groups.Build), new("web", "Tarjeta", "\uE774", 2, 1, true, false, Cards.Build), new("screens", "Pantallas", "\uE7F4", 4, 2, false, false, Screens.Build),
     ];
 
-    /// <summary>Los que se muestran una sola vez; de grupos y webs puede haber varios.</summary>
-    public static IEnumerable<WidgetInfo> Single => All.Where(k => k.Type is not ("apps" or "web"));
+    /// <summary>Los que se muestran una sola vez; de grupos y webs puede haber varios. El de pantallas solo se ofrece con Lanzadera instalada.</summary>
+    public static IEnumerable<WidgetInfo> Single => All.Where(k => k.Type is not ("apps" or "web") && (k.Type != "screens" || Screens.Exe is not null));
 
     /// <summary>Opciones de los menús «Añadir»: grupos de aplicaciones y los widgets que no se están mostrando.</summary>
     public static IEnumerable<object> AddItems()
@@ -44,7 +44,7 @@ public static class Widgets
     }
 
     static TextBlock Big(string text, double size) { var t = Make.Text(text, size); t.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont"); return t; }
-    static UIElement Head(string glyph, string title, UIElement? right = null)
+    internal static UIElement Head(string glyph, string title, UIElement? right = null)
     {
         var left = Make.Row(8, Make.Glyph(glyph, 13, "Accent"), Make.Text(title, 12.5, bold: true));
         UIElement e = right is null ? left : Make.Sides(left, right);

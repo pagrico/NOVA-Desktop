@@ -170,7 +170,7 @@ public sealed class SettingsWindow : NovaWindow
     UIElement WidgetPage()
     {
         var rows = new StackPanel();
-        foreach (var k in Widgets.All.Where(k => k.Type != "apps"))
+        foreach (var k in Widgets.Single)
         {
             var c = new CheckBox { IsChecked = L.Widgets.Any(w => w.Type == k.Type && w.Enabled) }; AutomationProperties.SetName(c, k.Title);
             OnChange(c, () => { Widgets.Turn(k.Type, c.IsChecked == true); Apply(); });
@@ -186,8 +186,15 @@ public sealed class SettingsWindow : NovaWindow
             tools.Children.Add(c); var r = Make.Sides(Make.Row(12, Make.Glyph(AppGroups.GlyphOf(g), 16, "Accent"), Make.Text(g, 13.5)), tools); r.Margin = new(0, 5, 0, 5); groups.Children.Add(r);
         }
         var create = Make.Button("Grupo nuevo…", async () => { if (Groups.AskName() is { } n) { await Groups.ShowAsync(n); Refresh(); } }, "Soft", "\uE710"); create.HorizontalAlignment = HorizontalAlignment.Left; create.Margin = new(0, 6, 0, 0); groups.Children.Add(create);
+        var webs = new WrapPanel(); // sin logos: pedirlos aquí contactaría con webs que no se usan
+        foreach (var (name, url) in WebLinks.Presets.Concat(L.Widgets.Where(w => w.Type == "web" && w.Enabled && WebLinks.Presets.All(p => p.Url != w.Url)).Select(w => (w.Group, w.Url))).ToList())
+        {
+            bool on = WebCards.Shown(url); var b = Make.Button(name, () => { if (on) WebCards.Remove(url); else WebCards.Add(url, name); Refresh(); }, on ? "Primary" : "Soft"); b.Margin = new(0, 0, 8, 8); b.ToolTip = on ? "Quitar del escritorio" : "Poner en el escritorio"; webs.Children.Add(b);
+        }
+        var other = Make.Button("Otra web…", () => { if (WebCards.Ask() is { } u) { WebCards.Add(u, WebLinks.NameOf(u)); Refresh(); } }, "Soft", "\uE710"); other.Margin = new(0, 0, 8, 8); webs.Children.Add(other);
+        var links = Make.Column(10, Make.Column(2, Make.Text("Webs", 13.5, bold: true), Make.Text("Tarjetas que abren una página en tu navegador con un clic. El logo se pide a la propia web. Si las prefieres juntas, activa el grupo Streaming.", 12, dim: true, wrap: true)), webs);
         var order = Make.Row(6, Make.Button("Derecha", () => WidgetLayout.Arrange(WidgetSide.Right)), Make.Button("Izquierda", () => WidgetLayout.Arrange(WidgetSide.Left)), Make.Button("Arriba", () => WidgetLayout.Arrange(WidgetSide.Top)));
-        return Page("Widgets", "Se colocan solos en una cuadrícula, siempre alineados. Arrástralos para moverlos, y tira de su esquina inferior derecha (o Ctrl y la rueda) para cambiar el tamaño. El clic derecho tiene más opciones, como el estilo del reloj.", Make.Card(groups), Make.Card(rows),
+        return Page("Widgets", "Se colocan solos en una cuadrícula, siempre alineados. Arrástralos para moverlos, y tira de su esquina inferior derecha (o Ctrl y la rueda) para cambiar el tamaño. El clic derecho tiene más opciones, como el estilo del reloj.", Make.Card(groups), Make.Card(links), Make.Card(rows),
             Row("Ordenar todos", "Los pone seguidos, sin huecos.", order),
             Toggle("Bloquear posición y tamaño", "Evita moverlos sin querer.", S.LockWidgets, v => S.LockWidgets = v, false),
             TextRow("Ciudad para el tiempo", "Se envía a open-meteo.com para pedir la previsión. En blanco, no se consulta nada.", S.WeatherCity, "Por ejemplo, Madrid", v => S.WeatherCity = v),

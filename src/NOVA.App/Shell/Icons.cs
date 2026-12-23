@@ -60,6 +60,7 @@ static class Icons
 
     public static Task<ImageSource?> LoadAsync(string path, int pixels, bool iconOnly = true)
     {
+        if (Core.WebLinks.IsWeb(path)) return WebIcons.LoadAsync(path);
         var tcs = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Work.Add(() => { try { tcs.SetResult(FromPath(path, pixels, iconOnly)); } catch (Exception ex) { Core.Log.Error($"Icono {path}", ex); tcs.SetResult(null); } });
         return tcs.Task;

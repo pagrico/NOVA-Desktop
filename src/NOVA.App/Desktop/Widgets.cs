@@ -23,15 +23,18 @@ public static class Widgets
         new("clock", "Reloj", "\uE917", 3, 2, false, false, Clock), new("calendar", "Calendario", "\uE787", 3, 3, false, false, Calendar), new("weather", "El tiempo", "\uE706", 3, 2, false, false, Weather),
         new("notes", "Notas", "\uE70B", 3, 2, true, true, Notes), new("todo", "Tareas", "\uE73A", 3, 3, true, true, Todo), new("pomodoro", "Pomodoro", "\uE916", 2, 2, false, false, Pomodoro),
         new("system", "Sistema", "\uE950", 3, 2, false, false, SystemRings), new("network", "Red", "\uE968", 3, 2, false, false, Network), new("disks", "Discos", "\uEDA2", 3, 2, true, false, Disks), new("media", "Multimedia", "\uE8D6", 3, 2, false, false, MediaPlayer),
-        new("apps", "Aplicaciones", "\uE71D", 4, 3, true, false, Groups.Build),
+        new("apps", "Aplicaciones", "\uE71D", 4, 3, true, false, Groups.Build), new("web", "Web", "\uE774", 2, 1, true, false, WebCards.Build),
     ];
+
+    /// <summary>Los que se muestran una sola vez; de grupos y webs puede haber varios.</summary>
+    public static IEnumerable<WidgetInfo> Single => All.Where(k => k.Type is not ("apps" or "web"));
 
     /// <summary>Opciones de los menús «Añadir»: grupos de aplicaciones y los widgets que no se están mostrando.</summary>
     public static IEnumerable<object> AddItems()
     {
         foreach (var g in AppGroups.Presets.Select(p => p.Name).Union(App.Settings.AppGroups.Keys).Where(g => !Groups.Shown(g))) yield return Make.Item("Grupo " + g, () => _ = Groups.ShowAsync(g), AppGroups.GlyphOf(g));
-        yield return Make.Item("Grupo nuevo…", () => { if (Groups.AskName() is { } n) _ = Groups.ShowAsync(n); }, "\uE710"); yield return new Separator();
-        foreach (var k in All.Where(k => k.Type != "apps" && !App.Settings.Look.Widgets.Any(w => w.Type == k.Type && w.Enabled))) yield return Make.Item(k.Title, () => { Turn(k.Type, true); App.SaveSettings(); App.ApplyDesktop(); }, k.Glyph);
+        yield return Make.Item("Grupo nuevo…", () => { if (Groups.AskName() is { } n) _ = Groups.ShowAsync(n); }, "\uE710"); yield return Make.Sub("Web", "\uE774", [.. WebCards.AddItems()]); yield return new Separator();
+        foreach (var k in Single.Where(k => !App.Settings.Look.Widgets.Any(w => w.Type == k.Type && w.Enabled))) yield return Make.Item(k.Title, () => { Turn(k.Type, true); App.SaveSettings(); App.ApplyDesktop(); }, k.Glyph);
     }
 
     public static void Turn(string type, bool on)

@@ -27,8 +27,8 @@ static class Groups
     {
         if (!App.Settings.AppGroups.ContainsKey(group))
         {
-            Items(group);
-            if (Quick.Index.Apps.Count == 0) await Quick.Index.RefreshAsync();
+            Items(group); if (group == "Streaming") foreach (var (name, url) in WebLinks.Presets.Take(WebLinks.Popular)) Items(group).Add(new() { Path = url, Name = name });
+            else if (Quick.Index.Apps.Count == 0) await Quick.Index.RefreshAsync();
             foreach (var a in Quick.Index.Apps.Where(a => AppGroups.Fits(group, a.Folded, a.Path)).DistinctBy(a => a.Folded).Take(24)) Items(group).Add(new() { Path = a.Path, Name = a.Name });
         }
         var look = App.Settings.Look; var w = look.Widgets.FirstOrDefault(w => w.Type == "apps" && w.Group == group);
@@ -102,6 +102,7 @@ static class Groups
     }
 
     static List<DockItem>? Dragged(IDataObject d) => d.GetData("nova-app") is (string, DockItem) ? [(((string, DockItem))d.GetData("nova-app")).Item2] : d.GetData("nova-pin") is DockItem p ? [p]
+        : d.GetData(DataFormats.UnicodeText) is string text && WebLinks.IsWeb(text) && WebLinks.Normalize(text) is { } url ? [new() { Path = url, Name = WebLinks.NameOf(url) }] // arrastrada desde el navegador
         : d.GetData(DataFormats.FileDrop) is string[] files ? [.. files.Select(f => new DockItem { Path = f, Name = Path.GetFileNameWithoutExtension(f) is { Length: > 0 } n ? n : f })] : null;
 
     static void Drop(string group, IDataObject d, int at)
@@ -136,7 +137,7 @@ static class Groups
     {
         void Remove() { Items(group).Remove(item); Save(group); }
         return Make.Menu(
-            Make.Item("Abrir", () => Launch(item), "\uE8A7"), Make.Item("Ejecutar como administrador", () => Files.Launch.Open(item.Path, verb: "runas"), "\uE7EF"), new Separator(),
+            Make.Item("Abrir", () => Launch(item), "\uE8A7"), WebLinks.IsWeb(item.Path) ? Make.Item("Cambiar dirección…", () => { if (WebCards.Ask(item.Path) is { } u) { item.Path = u; Save(group); } }, "\uE71B") : Make.Item("Ejecutar como administrador", () => Files.Launch.Open(item.Path, verb: "runas"), "\uE7EF"), new Separator(),
             Make.Sub("Mover a", "\uE8DE", [.. App.Settings.AppGroups.Keys.Where(g => g != group).Select(g => Make.Item(g, () => { Remove(); Add(g, item.Path, item.Name); }))]),
             Make.Item("Cambiar nombre…", () => { if (Dialogs.Prompt(null, "Cambiar nombre", "Nombre:", item.Name) is { Length: > 0 } n) { item.Name = n; Save(group); } }, "\uE8AC"),
             Make.Item("Mantener en el dock", () => App.PinToDock(item.Path, item.Name), "\uE75B"), Make.Item("Quitar del grupo", Remove, "\uE711"));
@@ -169,8 +170,8 @@ sealed class AppPicker : NovaWindow
             if (list.Children.Count == 0) list.Children.Add(Make.Text("No hay ninguna con ese nombre", 13, dim: true));
         }
         search.TextChanged += (_, _) => Draw(); Draw();
-        var file = Make.Button("Añadir un archivo o programa…", () => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Añadir a " + group, Multiselect = true, DereferenceLinks = false }; if (d.ShowDialog(this) == true) foreach (var f in d.FileNames) Groups.Add(group, f, Path.GetFileNameWithoutExtension(f)); }, "Soft", "\uE8E5");
-        file.HorizontalAlignment = HorizontalAlignment.Left; var foot = Make.Sides(file, Make.Button("Listo", Close, "Primary")); foot.Margin = new(20, 12, 20, 18);
+        var file = Make.Button("Añadir archivo…", () => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Añadir a " + group, Multiselect = true, DereferenceLinks = false }; if (d.ShowDialog(this) == true) foreach (var f in d.FileNames) Groups.Add(group, f, Path.GetFileNameWithoutExtension(f)); }, "Soft", "\uE8E5");
+        file.HorizontalAlignment = HorizontalAlignment.Left; var web = Make.Button("Añadir una web…", () => { if (WebCards.Ask() is { } u) Groups.Add(group, u, WebLinks.NameOf(u)); }, "Soft", "\uE774"); var foot = Make.Sides(Make.Row(8, file, web), Make.Button("Listo", Close, "Primary")); foot.Margin = new(20, 12, 20, 18);
         Content = Make.Rows((Make.Auto, search), (Make.Star, Make.Scroll(list)), (Make.Auto, foot)); Loaded += (_, _) => { Activate(); search.Focus(); };
     }
 }

@@ -45,7 +45,7 @@ static class WidgetLayout
 
     public static bool Resize(WidgetSettings s, int cols, int rows)
     {
-        var g = Grid(s.Monitor); var c = WidgetGrid.Clamp(Of(s) with { Cols = Math.Max(2, cols), Rows = Math.Max(1, rows) }, g.Cols, g.Rows);
+        var g = Grid(s.Monitor); var c = WidgetGrid.Clamp(Of(s) with { Cols = Math.Max(s.Type == "web" ? 1 : 2, cols), Rows = Math.Max(1, rows) }, g.Cols, g.Rows);
         if (c == Of(s)) return false;
         Set(s, c); return true;
     }

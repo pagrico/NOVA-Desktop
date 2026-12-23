@@ -3,7 +3,7 @@ namespace Nova.Core;
 /// <summary>Reconoce qué aplicaciones instaladas van en cada grupo incluido, para no tener que añadirlas una a una.</summary>
 public static class AppGroups
 {
-    public static readonly (string Name, string Glyph)[] Presets = [("Juegos", "\uE7FC"), ("Multimedia", "\uE8B2"), ("Trabajo", "\uE821")];
+    public static readonly (string Name, string Glyph)[] Presets = [("Juegos", "\uE7FC"), ("Multimedia", "\uE8B2"), ("Trabajo", "\uE821"), ("Streaming", "\uE714")];
     public static string GlyphOf(string group) => Presets.FirstOrDefault(p => p.Name == group).Glyph ?? "\uE71D";
 
     static readonly string[] Launchers = ["steam", "epic games launcher", "ubisoft connect", "ea", "battle.net", "gog galaxy", "cliente de riot", "riot client", "rockstar games launcher", "xbox", "minecraft launcher", "roblox player"];

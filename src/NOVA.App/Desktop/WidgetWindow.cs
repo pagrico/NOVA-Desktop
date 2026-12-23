@@ -21,6 +21,8 @@ public sealed class WidgetWindow : Window
     readonly WidgetInfo kind;
     readonly Border plate = new();
     static Window? guide;
+    /// <summary>Qué hace al pulsarlo sin arrastrar.</summary>
+    public Action? Click;
 
     public WidgetWindow(WidgetSettings settings, WidgetInfo kind)
     {
@@ -33,7 +35,7 @@ public sealed class WidgetWindow : Window
         Build();
         MouseEnter += (_, _) => grip.Opacity = App.Settings.LockWidgets ? 0 : 0.7; MouseLeave += (_, _) => { if (!grip.IsDragging) grip.Opacity = 0; };
         grip.DragDelta += (_, _) => Pull(); grip.DragCompleted += (_, _) => WidgetLayout.Settle(Settings);
-        plate.MouseLeftButtonDown += (_, e) => { if (!App.Settings.LockWidgets && e.ButtonState == MouseButtonState.Pressed) Drag(); };
+        plate.MouseLeftButtonDown += (_, e) => { if (App.Settings.LockWidgets) Click?.Invoke(); else if (e.ButtonState == MouseButtonState.Pressed) Drag(); };
         PreviewMouseWheel += (_, e) => { if (Keyboard.Modifiers != ModifierKeys.Control) return; int d = e.Delta > 0 ? 1 : -1; Resize(Settings.Cols + d, Settings.Rows + d); e.Handled = true; };
         plate.ContextMenu = new(); plate.ContextMenuOpening += (_, e) => { e.Handled = true; Menu().IsOpen = true; };
         DesktopLayer.Attach(this, kind.Keyboard);
@@ -86,6 +88,13 @@ public sealed class WidgetWindow : Window
             m.Items.Insert(1, Make.Item("Mostrar segundos", () => Change(() => Settings.Seconds ^= true), check: Settings.Seconds));
             m.Items.Insert(1, Make.Sub("Estilo del reloj", "\uE790", [.. Widgets.ClockStyles.Select(s => Make.Item(s.Title, () => Change(() => Settings.Style = s.Id), check: Settings.Style == s.Id))]));
         }
+        if (kind.Type == "web")
+        {
+            m.Items.Insert(0, Make.Item("Abrir", () => Click?.Invoke(), "\uE8A7"));
+            m.Items.Insert(1, Make.Item("Cambiar dirección…", () => { if (WebCards.Ask(Settings.Url) is { } u) Change(() => { if (Settings.Group == WebLinks.NameOf(Settings.Url)) Settings.Group = WebLinks.NameOf(u); Settings.Url = u; }); }, "\uE71B"));
+            m.Items.Insert(2, Make.Item("Cambiar nombre…", () => { if (Dialogs.Prompt(null, "Cambiar nombre", "Nombre:", Settings.Group)?.Trim() is { Length: > 0 } n) Change(() => Settings.Group = n); }, "\uE8AC"));
+            m.Items.Insert(3, Make.Item("Mostrar el nombre", () => Change(() => Settings.HideNames ^= true), check: !Settings.HideNames)); m.Items.Insert(4, new Separator());
+        }
         if (kind.Type == "apps")
         {
             int at = 0; m.Items.Insert(at++, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));
@@ -124,7 +133,8 @@ public sealed class WidgetWindow : Window
         void Show(object? s, EventArgs e) { WidgetLayout.MoveTo(Settings, Bounds()); Guide(WidgetLayout.Pixels(Settings)); }
         LocationChanged += Show;
         try { DragMove(); } finally { LocationChanged -= Show; guide?.Hide(); }
-        if (Bounds().Location == start.Location) (Settings.Monitor, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows) = before; else WidgetLayout.Settle(Settings);
+        var end = Bounds(); if (Math.Abs(end.X - start.X) + Math.Abs(end.Y - start.Y) > (Click is null ? 0 : 6)) { WidgetLayout.Settle(Settings); return; }
+        (Settings.Monitor, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows) = before; Place(false); Click?.Invoke(); // el pulso mueve algún píxel: sigue siendo un clic
     }
 
     /// <summary>Marca dónde va a quedar el widget mientras se arrastra.</summary>

@@ -102,6 +102,24 @@ public static class Make
         if (last is Separator) m.Items.Remove(last);
         return m;
     }
+    /// <summary>El dock y los widgets no cogen el foco, y sin él Windows no avisa de que se ha pulsado fuera: el menú se quedaría abierto. Mientras hay uno abierto se mira aquí.</summary>
+    public static void CloseMenusOutside() => EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((s, _) =>
+    {
+        var m = (ContextMenu)s; var front = Shell.Native.GetForegroundWindow(); Pressed(); // lo pulsado hasta ahora no cuenta
+        var t = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) };
+        t.Tick += (_, _) => { if (Pressed() || Shell.Native.GetForegroundWindow() != front) m.IsOpen = false; };
+        m.Closed += Stop; t.Start();
+        void Stop(object? sender, RoutedEventArgs e) { m.Closed -= Stop; t.Stop(); }
+    }));
+
+    /// <summary>Si desde la última vez se ha pulsado Esc, o el ratón sobre una ventana que no es de NOVA.</summary>
+    static bool Pressed()
+    {
+        bool esc = Key(0x1B), mouse = Key(1) | Key(2) | Key(4); if (esc || !mouse) return esc;
+        Shell.Native.GetCursorPos(out var at); Shell.Native.GetWindowThreadProcessId(Shell.Native.WindowFromPoint(at), out var pid); return pid != Environment.ProcessId;
+        static bool Key(int k) => Shell.Native.GetAsyncKeyState(k) != 0; // el bit bajo guarda las pulsaciones cortas entre dos miradas
+    }
+
     public static void OpenBelow(this ContextMenu m, UIElement target) { m.PlacementTarget = target; m.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; m.IsOpen = true; }
 }
 

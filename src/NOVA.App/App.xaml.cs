@@ -36,7 +36,7 @@ public partial class App : Application
         saveTimer = new(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => FlushSettings(), Dispatcher); saveTimer.Stop();
         Theme.Apply(Settings.Look);
         if (Settings.Workspaces.Count == 0) Settings.Workspaces = Workspaces.Defaults();
-        Hub = new();
+        Hub = new(); Make.CloseMenusOutside();
         Hub.ClipboardChanged += ClipboardHistory.Capture;
         Hub.DrivesChanged += OnDrives;
         Hub.DisplayChanged += () => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Settings.FirstRun) return; Dock?.Rebuild(); Desktop.ModeBar.Apply(); PlaceWidgets(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); });

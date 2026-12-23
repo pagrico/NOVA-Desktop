@@ -43,7 +43,6 @@ static class WinKey
     [DllImport("user32.dll")] static extern int GetMessage(out MSG m, nint h, uint min, uint max);
     [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint msg, nint w, nint l);
     [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
-    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern nint GetModuleHandle(string? name);
 
@@ -59,7 +58,7 @@ static class WinKey
             if (code < 0) return CallNextHookEx(hook, code, w, l);
             var k = Marshal.PtrToStructure<KBDLL>(l);
             if (k.extra == Mine || RemoteSession()) return CallNextHookEx(hook, code, w, l);
-            bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+            bool Down(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
             var action = state.OnKey(k.vk, w is 0x100 or 0x104, k.time, k.vk is 0x5B or 0x5C && (Down(0x10) || Down(0x11) || Down(0x12)));
             if (action == WinAction.Pass) return CallNextHookEx(hook, code, w, l);
             // Una tecla sin función entre bajar y soltar evita que Windows abra su menú Inicio.

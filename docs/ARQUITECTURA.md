@@ -54,7 +54,7 @@ Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP co
 - Firma digital del instalador: requiere un certificado de pago.
 - El dock funciona con lectores de pantalla y control por voz, pero no se recorre con el teclado; todo lo que ofrece está también en el lanzador.
 - El centro de control enciende y apaga Bluetooth, pero conectar un dispositivo concreto se hace en la pantalla de Windows: no hay forma pública de hacerlo desde otra aplicación.
-- El brillo se ajusta en monitores externos (DDC/CI); la pantalla interna de un portátil no.
+- El brillo se ajusta en monitores externos (DDC/CI, o el nivel de blanco de Windows si la pantalla está en HDR); la pantalla interna de un portátil no.
 - El dock está en un solo monitor.
 - Los emoji del tiempo salen en un solo color (limitación de WPF).
 - Falta comprobar los widgets y la barra de modos con monitores de escala distinta entre sí, y soltar en un grupo archivos desde el Explorador.

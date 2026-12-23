@@ -84,39 +84,3 @@ static class Audio
         return [.. map.Select(m => (m.Key, m.Value))];
     }
 }
-
-/// <summary>Brillo de los monitores externos por DDC/CI. shortcut: no cubre la pantalla interna de un portátil, añadir WMI si hace falta.</summary>
-static class Brightness
-{
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PHYSICAL { public nint h; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string name; }
-    delegate bool MonitorProc(nint m, nint dc, nint r, nint l);
-    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(nint dc, nint clip, MonitorProc cb, nint l);
-    [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(nint m, out uint n);
-    [DllImport("dxva2.dll", CharSet = CharSet.Unicode)] static extern bool GetPhysicalMonitorsFromHMONITOR(nint m, uint n, [Out] PHYSICAL[] p);
-    [DllImport("dxva2.dll")] static extern bool GetMonitorBrightness(nint h, out uint min, out uint now, out uint max);
-    [DllImport("dxva2.dll")] static extern bool SetMonitorBrightness(nint h, uint v);
-    [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitor(nint h);
-
-    static readonly Lock Bus = new(); // los monitores contestan despacio y de uno en uno
-    static readonly Latest Wanted = new(v => Each(v));
-
-    static int? Each(int? set)
-    {
-        lock (Bus)
-        {
-            int? result = null;
-            EnumDisplayMonitors(0, 0, (m, _, _, _) =>
-            {
-                if (!GetNumberOfPhysicalMonitorsFromHMONITOR(m, out var n)) return true;
-                var p = new PHYSICAL[n]; if (!GetPhysicalMonitorsFromHMONITOR(m, n, p)) return true;
-                foreach (var x in p) { if (GetMonitorBrightness(x.h, out var min, out var now, out var max) && max > min) { if (set is { } v) SetMonitorBrightness(x.h, min + (uint)((max - min) * v / 100)); result ??= (int)((now - min) * 100 / (max - min)); } DestroyPhysicalMonitor(x.h); }
-                return true;
-            }, 0);
-            return result;
-        }
-    }
-
-    /// <returns>null si ningún monitor admite el ajuste.</returns>
-    public static Task<int?> GetAsync() => Task.Run(() => Each(null));
-    public static void Set(int percent) => Wanted.Set(percent);
-}

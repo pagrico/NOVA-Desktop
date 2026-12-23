@@ -23,7 +23,7 @@ public static class Widgets
         new("clock", "Reloj", "\uE917", 3, 2, false, false, Clock), new("calendar", "Calendario", "\uE787", 3, 3, false, false, Calendar), new("weather", "El tiempo", "\uE706", 3, 2, false, false, Weather),
         new("notes", "Notas", "\uE70B", 3, 2, true, true, Notes), new("todo", "Tareas", "\uE73A", 3, 3, true, true, Todo), new("pomodoro", "Pomodoro", "\uE916", 2, 2, false, false, Pomodoro),
         new("system", "Sistema", "\uE950", 3, 2, false, false, SystemRings), new("network", "Red", "\uE968", 3, 2, false, false, Network), new("disks", "Discos", "\uEDA2", 3, 2, true, false, Disks), new("media", "Multimedia", "\uE8D6", 3, 2, false, false, MediaPlayer),
-        new("apps", "Aplicaciones", "\uE71D", 4, 3, true, false, Groups.Build), new("web", "Tarjeta", "\uE774", 2, 1, true, false, Cards.Build), new("screens", "Pantallas", "\uE7F4", 4, 2, false, false, Screens.Build),
+        new("apps", "Aplicaciones", "\uE71D", 4, 3, true, false, Groups.Build), new("web", "Tarjeta", "\uE774", 2, 1, true, false, Cards.Build), new("screens", "Pantallas", "\uE7F4", 4, 2, true, false, Screens.Build),
     ];
 
     /// <summary>Los que se muestran una sola vez; de grupos y webs puede haber varios. El de pantallas solo se ofrece con Lanzadera instalada.</summary>

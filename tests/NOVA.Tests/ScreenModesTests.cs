@@ -19,3 +19,14 @@ public class ScreenModesTests
     [Theory] [InlineData("a\\\" --otra")] [InlineData("a b")] [InlineData("")] [InlineData("m1\\nx")]
     public void Descarta_identificadores_que_no_genera_Lanzadera(string id) => Assert.Empty(ScreenModes.Parse($$"""{"modes":[{"id":"{{id}}","name":"x"}]}""")!.Value.Modes);
 }
+
+public class ModeTilesTests
+{
+    [Theory] // el sitio útil de un widget de 4x2, 2x4, 6x1, 1x4, 2x2 y 4x4 casillas
+    [InlineData(336, 120, 3, 3, false, true)] [InlineData(144, 340, 3, 1, false, true)] [InlineData(528, 52, 3, 3, true, true)] [InlineData(48, 340, 3, 1, false, false)] [InlineData(144, 120, 1, 1, false, true)] [InlineData(336, 312, 4, 2, false, true)]
+    public void Se_adapta_a_la_forma(double width, double height, int count, int columns, bool wide, bool names)
+    {
+        var t = ModeTiles.Fit(width, height, count, true); int rows = (count + t.Columns - 1) / t.Columns;
+        Assert.Equal((columns, wide, names), (t.Columns, t.Wide, t.Names)); Assert.True(t.Columns * t.Width + (t.Columns - 1) * ModeTiles.Gap <= width && rows * t.Height + (rows - 1) * ModeTiles.Gap <= height);
+    }
+}

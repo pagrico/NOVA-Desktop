@@ -42,3 +42,30 @@ public static partial class ScreenModes
     static bool Flag(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
     static double Number(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? d : 0;
 }
+
+/// <summary>Reparto de las tarjetas de modos en el sitio que haya.</summary>
+/// <param name="Wide">true: dibujo a la izquierda y nombre a la derecha; false: nombre debajo.</param>
+/// <param name="ArtWidth">Hueco para el dibujo de las pantallas.</param>
+public readonly record struct ModeTiles(int Columns, double Width, double Height, bool Wide, bool Names, double Pad, double Font, double ArtWidth, double ArtHeight)
+{
+    public const double Gap = 8;
+
+    /// <summary>Prueba con cada número de columnas y se queda con el que deja los dibujos más grandes sin dejar huecos.</summary>
+    public static ModeTiles Fit(double width, double height, int count, bool names)
+    {
+        ModeTiles best = default; double top = -1;
+        for (int columns = 1; columns <= Math.Max(1, count); columns++)
+        {
+            int rows = (Math.Max(1, count) + columns - 1) / columns; var t = Cell(Math.Max(1, Math.Floor((width - Gap * (columns - 1)) / columns)), Math.Max(1, Math.Floor((height - Gap * (rows - 1)) / rows)), columns, names);
+            double score = Math.Min(t.ArtWidth / 2, t.ArtHeight) * count / (columns * rows) * (names && !t.Names ? 0.6 : 1); if (score > top) (best, top) = (t, score); // los dibujos suelen ser el doble de anchos que altos
+        }
+        return best;
+    }
+
+    static ModeTiles Cell(double w, double h, int columns, bool names)
+    {
+        double pad = Math.Clamp(Math.Min(w, h) * 0.12, 4, 16), font = Math.Clamp(h * 0.13, 11.5, 18); bool wide = w > h * 1.9; names &= wide ? w >= 120 : h >= 62 && w >= 70;
+        double artW = w - pad * 2, artH = h - pad * 2; if (names && wide) artW = artW * (w < 170 ? 0.34 : 0.42) - pad; else if (names) artH -= font * 1.4 + pad * 0.7;
+        return new(columns, w, h, wide, names, pad, font, Math.Max(1, artW), Math.Max(1, artH));
+    }
+}

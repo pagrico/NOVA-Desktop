@@ -13,7 +13,7 @@ sealed class CustomizeWindow : NovaWindow
 
     public static void Show(WidgetSettings s, string name) { open?.Close(); var w = open = new(s, name); w.Closed += (_, _) => { if (open == w) open = null; }; w.Show(); w.Activate(); }
 
-    CustomizeWindow(WidgetSettings s, string name) : base("Personalizar " + name, 540, s.Type == "apps" ? 720 : 400)
+    CustomizeWindow(WidgetSettings s, string name) : base("Personalizar " + name, 540, s.Type is "apps" or "screens" ? 720 : 400)
     {
         Icon = App.IconImage;
         void Live() => App.Widgets.FirstOrDefault(w => w.Settings == s)?.Refresh();
@@ -42,6 +42,11 @@ sealed class CustomizeWindow : NovaWindow
                 Range("Tamaño de los nombres", null, 9, 20, s.NameSize, Pixels, v => s.NameSize = v));
         }
         if (s.Type == "web") Section("Textos", Toggle("Mostrar el nombre", null, !s.HideNames, v => s.HideNames = !v));
+        if (s.Type == "screens")
+        {
+            if (Screens.Read() is { Modes.Count: > 0 } r) Section("Modos que se ven", [.. r.Modes.Select(m => Toggle(m.Name, null, !s.Hidden.Contains(m.Id), v => { s.Hidden.Remove(m.Id); if (!v) s.Hidden.Add(m.Id); }))]);
+            Section("Textos", Toggle("Mostrar el título", "Si el widget es muy bajo o muy estrecho, se oculta solo.", !s.HideTitle, v => s.HideTitle = !v), Toggle("Mostrar los nombres", "Si no caben, se ocultan solos.", !s.HideNames, v => s.HideNames = !v));
+        }
         var ink = Choice("Color del texto", "Automático mira el fondo de escritorio que hay debajo.", [("Automático", TextInk.Auto), ("Claro", TextInk.Light), ("Oscuro", TextInk.Dark)], s.Ink, v => s.Ink = v);
         var glow = Choice("Contorno del texto", "Ayuda cuando el fondo tiene zonas claras y oscuras.", [("Ninguno", TextGlow.None), ("Suave", TextGlow.Soft), ("Fuerte", TextGlow.Strong)], s.Glow, v => s.Glow = v);
         ink.IsEnabled = glow.IsEnabled = s.Plain;

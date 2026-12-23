@@ -6,6 +6,7 @@ namespace Nova.Core;
 public enum DockEdge { Bottom, Top, Left, Right }
 public enum DockHide { Never, Smart, Always }
 public enum FileView { Details, Compact, Icons, Gallery }
+public enum AppOrder { Manual, Name, MostUsed }
 public enum WallpaperMode { None, Generated, Image, Folder }
 
 public sealed class DockItem
@@ -46,6 +47,11 @@ public sealed class WidgetSettings
     public int Rows { get; set; }
     /// <summary>Nombre del grupo que muestra, en los widgets de aplicaciones.</summary>
     public string Group { get; set; } = "";
+    /// <summary>Aplicaciones por fila; 0: las que quepan.</summary>
+    public int PerRow { get; set; }
+    public double IconSize { get; set; } = 38;
+    public bool HideNames { get; set; }
+    public AppOrder Order { get; set; }
     /// <summary>Variante de aspecto; hoy solo la usa el reloj.</summary>
     public string Style { get; set; } = "";
     public bool Seconds { get; set; }

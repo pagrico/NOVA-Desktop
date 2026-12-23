@@ -86,7 +86,11 @@ public sealed class WidgetWindow : Window
             m.Items.Insert(1, Make.Item("Mostrar segundos", () => Change(() => Settings.Seconds ^= true), check: Settings.Seconds));
             m.Items.Insert(1, Make.Sub("Estilo del reloj", "\uE790", [.. Widgets.ClockStyles.Select(s => Make.Item(s.Title, () => Change(() => Settings.Style = s.Id), check: Settings.Style == s.Id))]));
         }
-        if (kind.Type == "apps") m.Items.Insert(0, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));
+        if (kind.Type == "apps")
+        {
+            int at = 0; m.Items.Insert(at++, Make.Item("Elegir aplicaciones…", () => new AppPicker(Settings.Group).Show(), "\uE710"));
+            foreach (var i in Groups.LayoutItems(Settings)) m.Items.Insert(at++, i); m.Items.Insert(at, new Separator());
+        }
         return m;
     }
 

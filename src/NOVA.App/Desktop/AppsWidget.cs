@@ -63,13 +63,18 @@ static class Groups
     public static UIElement Build(WidgetWindow w)
     {
         var group = w.Settings.Group; var tiles = new WrapPanel(); var scroll = Make.Scroll(tiles); var count = Make.Text("", 12, dim: true);
+        var layout = Make.Icon("\uE9E9", $"Organizar {group}", () => { }, 12); layout.Padding = new(5); layout.Margin = new(4, -4, -4, -4); layout.Click += (_, _) => Make.Menu([.. LayoutItems(w.Settings)]).OpenBelow(layout);
         var add = Make.Icon("\uE710", $"Añadir a {group}", () => new AppPicker(group).Show(), 12); add.Padding = new(5); add.Margin = new(4, -4, -4, -4);
-        var head = Make.Sides(Make.Row(8, Make.Glyph(AppGroups.GlyphOf(group), 14, "Accent"), Make.Text(group, 12.5, bold: true)), Make.Row(4, count, add)); head.Margin = new(0, 0, 0, 8);
-        void Fit() { double width = scroll.ActualWidth - 12; if (width > 40) tiles.ItemWidth = Math.Floor(width / Math.Max(1, Math.Floor(width / 72))); }
+        var head = Make.Sides(Make.Row(8, Make.Glyph(AppGroups.GlyphOf(group), 14, "Accent"), Make.Text(group, 12.5, bold: true)), Make.Row(4, count, layout, add)); head.Margin = new(0, 0, 0, 8);
+        void Fit() { double width = scroll.ActualWidth - 12; if (width <= 40) return;
+            var s = w.Settings; double each = Math.Floor(width / (s.PerRow > 0 ? s.PerRow : Math.Max(1, Math.Floor(width / (s.IconSize + (s.HideNames ? 22 : 34))))));
+            tiles.ItemWidth = each; double icon = Math.Clamp(each - 12, 14, s.IconSize); // con muchas por fila, el icono encoge para caber
+            foreach (var i in tiles.Children.OfType<Button>().Select(b => (Image)((StackPanel)b.Content).Children[0])) i.Width = i.Height = icon;
+        }
         void Draw()
         {
             tiles.Children.Clear(); var items = Items(group); count.Text = items.Count.ToString();
-            foreach (var i in items) tiles.Children.Add(Tile(group, i));
+            foreach (var i in Sorted(w.Settings)) tiles.Children.Add(Tile(w.Settings, i));
             scroll.Content = items.Count > 0 ? tiles : Make.Text("Arrastra aquí aplicaciones o archivos, o pulsa +", 12.5, dim: true, wrap: true); Fit();
         }
         scroll.SizeChanged += (_, _) => Fit();
@@ -79,6 +84,21 @@ static class Groups
         root.DragOver += (_, e) => { e.Effects = Dragged(e.Data) is null ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Move) && !e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Move : DragDropEffects.Link; e.Handled = true; };
         root.Drop += (_, e) => { Drop(group, e.Data, int.MaxValue); e.Handled = true; };
         return root;
+    }
+
+    static List<DockItem> Sorted(WidgetSettings s) => s.Order switch
+    {
+        AppOrder.Name => [.. Items(s.Group).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)], AppOrder.MostUsed => [.. Items(s.Group).OrderByDescending(i => App.Settings.Usage.GetValueOrDefault(i.Path))], _ => Items(s.Group),
+    };
+
+    /// <summary>Cómo se organiza un grupo. Cada espacio guarda lo suyo, igual que el tamaño del widget.</summary>
+    public static IEnumerable<object> LayoutItems(WidgetSettings s)
+    {
+        MenuItem Pick(string title, bool on, Action set) => Make.Item(title, () => { set(); Save(s.Group); }, check: on);
+        yield return Make.Sub("Aplicaciones por fila", "\uE80A", [Pick("Automático", s.PerRow == 0, () => s.PerRow = 0), .. Enumerable.Range(1, 10).Select(n => Pick(n.ToString(), s.PerRow == n, () => s.PerRow = n))]);
+        yield return Make.Sub("Tamaño de los iconos", "\uE8B9", [.. new[] { ("Pequeños", 26.0), ("Medianos", 38), ("Grandes", 52), ("Enormes", 72) }.Select(o => Pick(o.Item1, s.IconSize == o.Item2, () => s.IconSize = o.Item2))]);
+        yield return Make.Sub("Orden", "\uE8CB", Pick("A mi gusto, arrastrando", s.Order == AppOrder.Manual, () => s.Order = AppOrder.Manual), Pick("Por nombre", s.Order == AppOrder.Name, () => s.Order = AppOrder.Name), Pick("Lo más usado primero", s.Order == AppOrder.MostUsed, () => s.Order = AppOrder.MostUsed));
+        yield return Pick("Mostrar los nombres", !s.HideNames, () => s.HideNames ^= true);
     }
 
     static List<DockItem>? Dragged(IDataObject d) => d.GetData("nova-app") is (string, DockItem) ? [(((string, DockItem))d.GetData("nova-app")).Item2] : d.GetData("nova-pin") is DockItem p ? [p]
@@ -92,16 +112,21 @@ static class Groups
         Save(group);
     }
 
-    static Button Tile(string group, DockItem item)
+    static Button Tile(WidgetSettings s, DockItem item)
     {
-        var icon = new Image { Width = 38, Height = 38, HorizontalAlignment = HorizontalAlignment.Center }; _ = StartHome.Load(icon, item.Path, 96);
+        var group = s.Group;
+        var icon = new Image { Width = s.IconSize, Height = s.IconSize, HorizontalAlignment = HorizontalAlignment.Center }; _ = StartHome.Load(icon, item.Path, s.IconSize > 48 ? 192 : 96);
         var name = Make.Text(item.Name, 11); name.HorizontalAlignment = HorizontalAlignment.Center;
-        var b = Make.Button(item.Name, () => Launch(item), ""); b.Padding = new(4, 8, 4, 6); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Content = Make.Column(6, icon, name); b.ToolTip = item.Name; b.AllowDrop = true;
+        var b = Make.Button(item.Name, () => Launch(item), ""); b.Padding = new(4, 8, 4, 6); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Content = s.HideNames ? Make.Column(0, icon) : Make.Column(6, icon, name); b.ToolTip = item.Name; b.AllowDrop = true;
         b.ContextMenu = new(); b.ContextMenuOpening += (_, e) => { e.Handled = true; Menu(group, item).IsOpen = true; };
         Point? grab = null;
         b.PreviewMouseLeftButtonDown += (_, e) => grab = e.GetPosition(b);
         b.PreviewMouseMove += (_, e) => { if (grab is not { } g || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(b) - g).Length <= 8) return; grab = null; b.Opacity = 0.4; DragDrop.DoDragDrop(b, new DataObject("nova-app", (group, item)), DragDropEffects.Move); b.Opacity = 1; };
-        b.Drop += (_, e) => { Drop(group, e.Data, Items(group).IndexOf(item)); e.Handled = true; };
+        b.Drop += (_, e) =>
+        {
+            if (s.Order != AppOrder.Manual) { var shown = Sorted(s); var list = Items(group); list.Clear(); list.AddRange(shown); s.Order = AppOrder.Manual; } // colocarla a mano parte del orden que se ve
+            Drop(group, e.Data, Items(group).IndexOf(item)); e.Handled = true;
+        };
         return b;
     }
 

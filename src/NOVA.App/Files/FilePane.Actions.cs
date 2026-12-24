@@ -307,6 +307,7 @@ public partial class FilePane
                 one is not null && IsRealFolder ? Make.Item("Añadir al dock", () => App.PinToDock(one.Path), "\uE718") : null,
                 one is { IsFolder: true } && IsRealFolder ? Make.Item("Abrir terminal aquí", () => Launch.Terminal(one.Path), "\uE756") : null,
                 one is not null && IsRealFolder ? Make.Item("Abrir en Visual Studio Code", () => Launch.Code(one.Path), "\uE943") : null,
+                IsRealFolder && !sel.Any(i => i.IsFolder) && sel.All(i => FileKinds.Of(i.Path) is FileKind.Audio or FileKind.Video or FileKind.Image) ? Make.Item(sel.All(i => FileKinds.Of(i.Path) == FileKind.Image) ? "Ver en NOVA Multimedia" : "Reproducir en NOVA", () => Media.MediaWindow.Play([.. sel.Select(i => i.Path)]), "\uE768") : null,
                 IsRealFolder ? OpenInTools(sel) : null,
                 sel.Count == 2 && sel.All(i => i.IsFolder) && IsRealFolder ? Make.Item("Comparar estas carpetas", () => new CompareWindow(sel[0].Path, sel[1].Path).Show(), "\uE8AB") : null,
                 one is { IsFolder: true } && IsRealFolder ? Make.Item("Analizar espacio", () => new SpaceWindow(one.Path).Show(), "\uE9D9") : null,

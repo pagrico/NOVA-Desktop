@@ -5,6 +5,9 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Nova.App.Desktop;
 using Nova.App.Files;
+using System.IO;
+using Nova.App.Media;
+using Nova.Core.Media;
 using Nova.App.Shell;
 using Nova.App.Ui;
 using Nova.App.Tools;
@@ -32,6 +35,7 @@ public sealed class SettingsWindow : NovaWindow
         ("Explorador", "\uE8B7", "files archivos carpeta vista atajo", w => w.FilesPage()),
         ("Buscador", "\uE721", "lanzador atajo recientes web portapapeles", w => w.QuickPage()),
         ("Portapapeles", "\uE77F", "historial copiar pegar privacidad caducar cifrado contrasenas", w => w.ClipsPage()),
+        ("Multimedia", "\uE8B2", "musica videos fotos peliculas biblioteca carpetas subtitulos reproductor", w => w.MediaPage()),
         ("Capturas", "\uE722", "captura pantalla recorte anotar atajo carpeta herramientas", w => w.CapturePage()),
         ("Notificaciones", "\uEA8F", "avisos no molestar horas tranquilas", w => w.NoticePage()),
         ("Automatizar", "\uE945", "reglas descargas ordenar", w => w.AutoPage()),
@@ -341,6 +345,22 @@ public sealed class SettingsWindow : NovaWindow
             Choice("Caduca lo que no fijes", null, [("Al cerrar NOVA o al llenarse", 0), ("En 1 hora", 1), ("En 8 horas", 8), ("En 1 día", 24), ("En 7 días", 168), ("En 30 días", 720)], c.Hours, v => c.Hours = v, false),
             Range("Cuántos se recuerdan", "Sin contar los fijados.", 20, 300, c.Max, v => $"{v:0}", v => c.Max = (int)v, 10, desktop: false),
             Choice("Conservar al cerrar NOVA", "Se guarda en tu carpeta de usuario, cifrado con tu cuenta de Windows.", [("Nada: solo en memoria", ClipSave.Nothing), ("Solo lo fijado y las categorías", ClipSave.Kept), ("Todo", ClipSave.All)], c.Save, v => { c.Save = v; if (v == ClipSave.Nothing) Clips.ClipboardHistory.Forget(); else Clips.ClipboardHistory.Touch(); }, false));
+    }
+
+    UIElement MediaPage()
+    {
+        var m = S.Media; (string, FolderKind)[] kinds = [("Lo que haya", FolderKind.Auto), ("Música", FolderKind.Music), ("Películas", FolderKind.Movies), ("Series", FolderKind.Series), ("Vídeos propios", FolderKind.Videos), ("Fotos", FolderKind.Photos)];
+        var folders = m.Folders.ToList().Select(UIElement (f) =>
+        {
+            var kind = new ComboBox { ItemsSource = kinds.Select(k => k.Item1).ToList(), SelectedIndex = Array.FindIndex(kinds, k => k.Item2 == f.Kind), Width = 150 }; AutomationProperties.SetName(kind, $"Qué hay en {f.Path}"); kind.SelectionChanged += (_, _) => { f.Kind = kinds[kind.SelectedIndex].Item2; App.SaveSettings(); _ = Library.RefreshAsync(true, reread: true); };
+            return Row(Path.GetFileName(f.Path.TrimEnd('\\')) is { Length: > 0 } n ? n : f.Path, f.Path + (Directory.Exists(f.Path) ? "" : "  ·  No está conectada"), Make.Row(6, kind, Make.Icon("\uE711", $"Quitar {f.Path}", () => { Library.RemoveFolder(f); Refresh(); }, 12)));
+        });
+        return Page("Multimedia", "Las carpetas en las que mira NOVA Multimedia. Solo las lee: no mueve, no renombra y no copia nada.",
+            [ActionRow("Añadir una carpeta", "Cualquiera de este equipo, de un disco externo o de la red.", "Elegir…", () => { if (Dialogs.PickFolder("Añadir una carpeta a la biblioteca") is { } f) { Library.AddFolder(f, FolderKind.Auto); Refresh(); } }), .. folders,
+            Toggle("Seguir los vídeos por donde los dejaste", null, m.Resume, v => m.Resume = v, false), Toggle("Mostrar subtítulos si los hay", "Los del vídeo o un archivo .srt con su mismo nombre.", m.Subtitles, v => m.Subtitles = v, false), Range("Tamaño de los subtítulos", null, 14, 60, m.SubtitleSize, v => $"{v:0} px", v => m.SubtitleSize = v, desktop: false),
+            Range("Tiempo de cada foto en la presentación", null, 2, 30, m.SlideSeconds, v => $"{v:0} s", v => m.SlideSeconds = (int)v, desktop: false), Toggle("Recordar lo que reproduces", "Para «Seguir viendo» y «Reproducido hace poco». Se queda en este equipo.", m.Remember, v => m.Remember = v, false),
+            ActionRow("Olvidar lo reproducido", "Los favoritos y las listas se quedan.", "Olvidar", () => _ = ForgetAsync())]);
+        async Task ForgetAsync() { await Library.LoadAsync(); if (!Dialogs.Confirm(this, "¿Olvidar lo reproducido?", "Se borra por dónde ibas en cada vídeo y la lista de recientes. No se puede deshacer.", "Olvidar")) return; Library.State.Played.Clear(); Library.Touch(); }
     }
 
     UIElement CapturePage()

@@ -203,6 +203,7 @@ public sealed class Settings
     public SearchSettings Search { get; set; } = new();
     public ClipSettings Clips { get; set; } = new();
     public CaptureSettings Capture { get; set; } = new();
+    public Media.MediaSettings Media { get; set; } = new();
     public Look Look { get; set; } = new();
     public List<Workspace> Workspaces { get; set; } = [];
     public List<OrganizeRule> Rules { get; set; } = [];
@@ -226,15 +227,18 @@ public static class SettingsStore
 
     public static T Clone<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, Json), Json)!;
 
-    public static Settings Load(string? path = null)
+    public static Settings Load(string? path = null) => Read<Settings>(path ?? FilePath);
+    public static void Save(Settings settings, string? path = null) => Write(path ?? FilePath, settings);
+
+    /// <summary>Si está dañado se lee la copia anterior, y si tampoco vale se empieza de cero.</summary>
+    public static T Read<T>(string path) where T : new()
     {
-        path ??= FilePath;
         foreach (var candidate in new[] { path, path + ".bak" })
         {
             if (!File.Exists(candidate)) continue;
             try
             {
-                if (JsonSerializer.Deserialize<Settings>(File.ReadAllText(candidate), Json) is { } s) return s;
+                if (JsonSerializer.Deserialize<T>(File.ReadAllText(candidate), Json) is { } s) return s;
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
@@ -242,16 +246,15 @@ public static class SettingsStore
                 try { File.Copy(candidate, candidate + ".corrupt", true); } catch (IOException) { }
             }
         }
-        return new Settings();
+        return new T();
     }
 
     /// <summary>Escritura atómica: un corte de luz deja la versión anterior intacta.</summary>
-    public static void Save(Settings settings, string? path = null)
+    public static void Write<T>(string path, T value)
     {
-        path ??= FilePath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(settings, Json));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
         if (File.Exists(path)) File.Replace(tmp, path, path + ".bak");
         else File.Move(tmp, path);
     }

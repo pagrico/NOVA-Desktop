@@ -59,7 +59,7 @@ public sealed class QuickWindow : Window
     {
         if (IsVisible) { Hide(); return; }
         IsMenu = menu; hint.Visibility = menu ? Visibility.Collapsed : Visibility.Visible;
-        _ = Index.RefreshAsync(); if (menu) home.Refresh();
+        _ = Index.RefreshAsync(); Media.Library.Warm(); if (menu) home.Refresh();
         mode = ""; box.Text = text; box.CaretIndex = text.Length; DrawChips();
         var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         var h = new WindowInteropHelper(this).EnsureHandle(); Native.Cloak(h, true); Show();

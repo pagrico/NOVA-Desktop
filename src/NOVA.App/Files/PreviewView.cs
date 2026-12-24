@@ -26,7 +26,6 @@ public sealed class PreviewView : Grid
     readonly bool large;
     CancellationTokenSource cts = new();
     MediaElement? media; DispatcherTimer? mediaTimer;
-    double zoom = 1, angle;
 
     public PreviewView(bool large)
     {
@@ -125,21 +124,8 @@ public sealed class PreviewView : Grid
         var (image, w, h, turn) = await Task.Run(() => Pictures.Load(path, limit), ct);
         ct.ThrowIfCancellationRequested();
         if (!large) Row("Dimensiones", turn is 90 or 270 ? $"{h} × {w}" : $"{w} × {h}");
-        angle = turn; zoom = 1;
-        var picture = new System.Windows.Controls.Image { Source = image, StretchDirection = StretchDirection.DownOnly };
-        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
-        var scale = new ScaleTransform(); var rotateT = new RotateTransform(angle); var move = new TranslateTransform();
-        picture.LayoutTransform = rotateT; picture.RenderTransformOrigin = new(0.5, 0.5);
-        picture.RenderTransform = new TransformGroup { Children = { scale, move } };
-        var area = new Border { Background = Brushes.Transparent, ClipToBounds = true, Child = picture };
-        void Zoom(double z) { zoom = Math.Clamp(z, 1, 12); scale.ScaleX = scale.ScaleY = zoom; if (zoom == 1) move.X = move.Y = 0; }
-        area.MouseWheel += (_, e) => { Zoom(zoom * (e.Delta > 0 ? 1.2 : 1 / 1.2)); e.Handled = true; };
-        Point? from = null;
-        area.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { Zoom(zoom > 1 ? 1 : 2.5); return; } if (zoom > 1) { from = e.GetPosition(area) - new Vector(move.X, move.Y); area.CaptureMouse(); } };
-        area.MouseMove += (_, e) => { if (from is { } f) { var p = e.GetPosition(area); move.X = p.X - f.X; move.Y = p.Y - f.Y; } };
-        area.MouseLeftButtonUp += (_, _) => { from = null; area.ReleaseMouseCapture(); };
-        if (!large) return area;
-        var bar = Toolbar(Make.Icon("\uE71F", "Alejar", () => Zoom(zoom / 1.3)), Make.Icon("\uE8A3", "Acercar", () => Zoom(zoom * 1.3)), Make.Icon("\uE7AD", "Girar", () => rotateT.Angle = angle = (angle + 90) % 360), Make.Icon("\uE8C8", "Copiar imagen", () => Clipboard.SetImage(image)));
+        var area = new ZoomPicture(); area.Show(image, turn); if (!large) return area;
+        var bar = Toolbar(Make.Icon("\uE71F", "Alejar", () => area.Zoom(1 / 1.3)), Make.Icon("\uE8A3", "Acercar", () => area.Zoom(1.3)), Make.Icon("\uE7AD", "Girar", area.Turn), Make.Icon("\uE8C8", "Copiar imagen", () => Clipboard.SetImage(image)));
         return Make.Rows((Make.Star, area), (Make.Auto, bar));
     }
 

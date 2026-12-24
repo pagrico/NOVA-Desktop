@@ -182,8 +182,8 @@
     <Setter Property="shell:WindowChrome.WindowChrome"><Setter.Value><shell:WindowChrome CaptionHeight="44" GlassFrameThickness="-1" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="False"/></Setter.Value></Setter>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ui:NovaWindow">
       <Border x:Name="Root" Background="{TemplateBinding Background}"><AdornerDecorator><Grid>
-        <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition/></Grid.RowDefinitions>
-        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <Grid x:Name="PART_Title" Height="44"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ContentPresenter Content="{TemplateBinding TitleContent}"/>
           <StackPanel Grid.Column="1" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,0,6,0" VerticalAlignment="Center">
             <Button x:Name="PART_Min" Width="40" Height="30" Padding="0" AutomationProperties.Name="Minimizar" FontFamily="{StaticResource Glyphs}" FontSize="10" Content="&#xE921;"/>

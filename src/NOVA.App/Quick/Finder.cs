@@ -9,7 +9,7 @@ using Nova.Core.Quick;
 
 namespace Nova.App.Quick;
 
-enum Kind { Calc, App, Tool, Nova, File, Folder, Clip, Windows, Web, Favorite, Recent, Usual }
+enum Kind { Calc, App, Media, Tool, Nova, File, Folder, Clip, Windows, Web, Favorite, Recent, Usual }
 
 /// <param name="Key">Con qué se recuerda: ruta, aplicación o «cmd:nombre». null: no se recuerda.</param>
 sealed record Result(Kind Kind, string Title, string Subtitle, string Glyph, int Score, Action Run, string? Key = null, string? IconPath = null, string? FilePath = null, Clip? Clip = null);
@@ -18,13 +18,13 @@ sealed record Result(Kind Kind, string Title, string Subtitle, string Glyph, int
 static class Finder
 {
     /// <summary>Categorías que se pueden elegir, y la palabra que las elige al escribirla.</summary>
-    public static readonly (string Mode, string Name)[] Modes = [("", "Todo"), ("app", "Aplicaciones"), ("file", "Archivos"), ("folder", "Carpetas"), ("system", "NOVA y Windows"), ("clip", "Portapapeles"), ("web", "Web"), ("calc", "Cálculo")];
+    public static readonly (string Mode, string Name)[] Modes = [("", "Todo"), ("app", "Aplicaciones"), ("file", "Archivos"), ("folder", "Carpetas"), ("media", "Multimedia"), ("system", "NOVA y Windows"), ("clip", "Portapapeles"), ("web", "Web"), ("calc", "Cálculo")];
 
     public static string Title(Kind k) => k switch
     {
-        Kind.Calc => "Cálculo", Kind.App => "Aplicaciones", Kind.Tool => "Herramientas", Kind.Nova => "NOVA", Kind.File => "Archivos", Kind.Folder => "Carpetas", Kind.Clip => "Portapapeles", Kind.Windows => "Windows", Kind.Web => "Web", Kind.Favorite => "Favoritos", Kind.Recent => "Recientes", _ => "Lo que más usas",
+        Kind.Calc => "Cálculo", Kind.App => "Aplicaciones", Kind.Media => "Multimedia", Kind.Tool => "Herramientas", Kind.Nova => "NOVA", Kind.File => "Archivos", Kind.Folder => "Carpetas", Kind.Clip => "Portapapeles", Kind.Windows => "Windows", Kind.Web => "Web", Kind.Favorite => "Favoritos", Kind.Recent => "Recientes", _ => "Lo que más usas",
     };
-    static int Room(Kind k) => k switch { Kind.App => 5, Kind.File => 5, Kind.Folder => 3, Kind.Tool => 4, Kind.Nova => 4, Kind.Windows => 3, Kind.Clip => 3, _ => 8 };
+    static int Room(Kind k) => k switch { Kind.App => 5, Kind.Media => 4, Kind.File => 5, Kind.Folder => 3, Kind.Tool => 4, Kind.Nova => 4, Kind.Windows => 3, Kind.Clip => 3, _ => 8 };
 
     /// <summary>Lo que necesita una búsqueda, copiado para poder leerlo desde otro hilo.</summary>
     public sealed record Context(Dictionary<string, int> Usage, List<Clip> Clips, List<string> Favorites, List<string> Recent, bool ClipsInAll, bool Web);
@@ -58,6 +58,11 @@ static class Finder
         {
             bool good = false; int Rate(string folded) { int s = typed ? match(folded, f) : 1; good |= s >= 300; return s; }
             if (In("app")) foreach (var a in Index.Apps) if (Rate(a.Folded) is > 0 and var s) all.Add(OfApp(a, s + 60 + Boost(a.Path)));
+            if (In("media") && f.Length >= 2)
+            {
+                var found = new List<(int Score, Nova.Core.Media.MediaItem Item)>(); foreach (var i in Media.Library.Items) if (!(everything && i.Kind == Nova.Core.Media.MediaKind.Photo) && Rate(i.Folded) is >= 200 and var s) found.Add((s, i));
+                all.AddRange(found.OrderByDescending(x => x.Score).Take(80).Select(x => new Result(Kind.Media, x.Item.Title, x.Item.Subtitle, Media.MediaWindow.GlyphOf(x.Item.Kind), x.Score - 40 + Boost(x.Item.Path), () => Application.Current.Dispatcher.BeginInvoke(() => Media.MediaWindow.Play([x.Item.Path])), x.Item.Path, FilePath: x.Item.Path)));
+            }
             if (In("system")) foreach (var m in Commands()) if (Math.Max(Rate(Fuzzy.Fold(m.Name)), typed ? Rate(m.Words) - 60 : 0) is > 0 and var s) all.Add(OfCommand(m, s + Boost("cmd:" + m.Name)));
             if ((In("file") || mode == "folder") && f.Length >= 2)
             {

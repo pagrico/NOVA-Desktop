@@ -70,18 +70,26 @@ static class Icons
         return tcs.Task;
     }
 
+    /// <summary>La miniatura de una foto, un vídeo o la carátula de una canción; null si Windows no tiene ninguna, en vez del icono del programa.</summary>
+    public static Task<ImageSource?> ThumbnailAsync(string path, int pixels)
+    {
+        var tcs = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Work.Add(() => { try { tcs.SetResult(FromPath(path, pixels, false, only: true)); } catch (Exception ex) { Core.Log.Error("Miniatura", ex); tcs.SetResult(null); } });
+        return tcs.Task;
+    }
+
     static void Keep((string, int) key, ImageSource image)
     {
         if (Shown.Count > 500) foreach (var (k, s) in Shown) if (Environment.TickCount64 >= s.Until || !s.Image.TryGetTarget(out _)) Shown.TryRemove(k, out _);
         Shown[key] = (new(image), Environment.TickCount64 + 600_000);
     }
 
-    static BitmapSource? FromPath(string path, int pixels, bool iconOnly)
+    static BitmapSource? FromPath(string path, int pixels, bool iconOnly, bool only = false)
     {
         if (SHCreateItemFromParsingName(path, 0, typeof(IShellItemImageFactory).GUID, out var factory) != 0) return null;
         try
         {
-            if (factory.GetImage(new SIZE { W = pixels, H = pixels }, iconOnly ? 0x4 : 0x0, out var bmp) != 0) return null;
+            if (factory.GetImage(new SIZE { W = pixels, H = pixels }, iconOnly ? 0x4 : only ? 0x8 : 0x0, out var bmp) != 0) return null;
             try { return FromBitmap(bmp); } finally { Native.DeleteObject(bmp); }
         }
         finally { Marshal.ReleaseComObject(factory); }

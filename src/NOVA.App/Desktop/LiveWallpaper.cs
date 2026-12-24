@@ -8,7 +8,7 @@ using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.UI.Composition;
 using Windows.UI.Composition.Desktop;
-using WinRT;
+using Composition = Nova.App.Ui.Composition;
 using Rectangle = System.Drawing.Rectangle;
 
 namespace Nova.App.Desktop;
@@ -104,8 +104,7 @@ sealed class LiveWallpaper
             ParentWindow = parent, Width = r.Width, Height = r.Height, PositionX = 0, PositionY = 0, WindowStyle = 0x40000000 | 0x10000000 | 0x04000000, // hija, visible
             ExtendedWindowStyle = Native.WS_EX_NOACTIVATE | 0x20 | 0x200000, // los clics pasan; sin memoria propia, dibuja la composición
         });
-        if (CreateDispatcherQueueController(new() { size = Marshal.SizeOf<QueueOptions>(), thread = 2, apartment = 0 }, out _) is var hr and < 0) Marshal.ThrowExceptionForHR(hr);
-        compositor = new(); compositor.As<ICompositorDesktopInterop>().CreateDesktopWindowTarget(host.Handle, false, out var raw); target = DesktopWindowTarget.FromAbi(raw); Marshal.Release(raw);
+        compositor = Composition.Create(); target = Composition.Target(compositor, host.Handle);
         root = compositor.CreateContainerVisual(); target.Root = root; return true;
     }
 
@@ -143,10 +142,6 @@ sealed class LiveWallpaper
         foreach (var (file, film) in films) film.Pause(!wanted.Any(w => w.File == file && seen.Contains(w.Monitor)));
     }
 
-    [ComImport, Guid("29E691FA-4567-4DCA-B319-D0F207EB6807"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface ICompositorDesktopInterop { void CreateDesktopWindowTarget(nint hwnd, bool topmost, out nint target); }
-    struct QueueOptions { public int size, thread, apartment; }
-    [DllImport("CoreMessaging.dll")] static extern int CreateDispatcherQueueController(QueueOptions options, out nint controller);
     [DllImport("user32.dll")] static extern nint GetParent(nint h);
     [DllImport("user32.dll")] static extern nint GetWindow(nint h, uint cmd);
 }

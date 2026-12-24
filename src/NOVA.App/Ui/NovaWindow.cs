@@ -44,6 +44,23 @@ public class NovaWindow : Window
         ((Button)GetTemplateChild("PART_Close")).Click += (_, _) => Close();
     }
 
+    Rect before; WindowState stateBefore;
+    public bool IsFullscreen { get; private set; }
+    /// <summary>Todo el monitor en el que está, sin barra de título. El dock se aparta solo.</summary>
+    public void SetFullscreen(bool on)
+    {
+        if (on == IsFullscreen) return; var title = (UIElement)GetTemplateChild("PART_Title"); var h = new WindowInteropHelper(this).Handle;
+        if (on)
+        {
+            stateBefore = WindowState; before = RestoreBounds; var area = Displays.At(ScreenCenter(h)).Bounds; WindowState = WindowState.Normal; IsFullscreen = true; title.Visibility = Visibility.Collapsed; ResizeMode = ResizeMode.NoResize; int square = 1; Native.DwmSetWindowAttribute(h, 33, ref square, 4);
+            Native.SetWindowPos(h, 0, area.Left, area.Top, area.Width, area.Height, Native.SWP_NOZORDER | Native.SWP_FRAMECHANGED);
+        }
+        else { IsFullscreen = false; title.Visibility = Visibility.Visible; ResizeMode = ResizeMode.CanResize; Decorate(); (Left, Top, Width, Height) = (before.Left, before.Top, before.Width, before.Height); WindowState = stateBefore; }
+        FullscreenChanged?.Invoke();
+    }
+    public event Action? FullscreenChanged;
+    static System.Drawing.Point ScreenCenter(nint h) { Native.GetWindowRect(h, out var r); return new((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2); }
+
     void Decorate()
     {
         var h = new WindowInteropHelper(this).Handle;

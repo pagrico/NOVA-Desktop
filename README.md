@@ -21,6 +21,8 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 **NOVA Ventanas.** Un mapa de tus monitores con las ventanas abiertas y diseños para repartirlas: mitades, tercios, cuadrantes… o los que dibujes tú. Win+Mayús+Z coloca la ventana en uso, y Mayús al arrastrar una enseña las zonas. Los perfiles guardan qué aplicaciones hay abiertas y dónde, y pueden ir con un espacio de trabajo. Si quieres, cada aplicación vuelve a abrirse donde la dejaste.
 
+**NOVA Portapapeles.** Win+Alt+V abre todo lo que has copiado: textos con su formato, enlaces, colores, imágenes y archivos. Se busca, se previsualiza, se fija, se ordena en categorías y se pega con Intro. Tú decides qué se guarda, cuánto dura y qué programas se ignoran; las tarjetas, las cuentas bancarias y las claves se descartan solas.
+
 **NOVA Files.** Pestañas, dos paneles, vista previa (código, Markdown, imágenes, comprimidos…), galería, búsqueda con filtros, renombrado en lote, duplicados, mapa de espacio, comparación de carpetas y deshacer.
 
 **Comprimidos.** Entra en ZIP, 7Z, RAR, TAR, GZ, BZ2 y XZ sin extraer. Crea ZIP, TAR.GZ y 7Z. Protegido frente a rutas maliciosas y bombas de descompresión.
@@ -44,7 +46,7 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 ## Privacidad
 
-Sin cuentas ni telemetría. NOVA solo se conecta a GitHub para buscar actualizaciones (se puede desactivar) y a open-meteo.com si escribes una ciudad para el tiempo. El historial del portapapeles vive solo en memoria.
+Sin cuentas ni telemetría. NOVA solo se conecta a GitHub para buscar actualizaciones (se puede desactivar) y a open-meteo.com si escribes una ciudad para el tiempo. El historial del portapapeles vive solo en memoria; si eliges conservarlo, se guarda cifrado con tu cuenta de Windows.
 
 NOVA no sustituye archivos de Windows. *Ajustes → Escritorio → Volver a mi escritorio original* devuelve fondo, iconos y barra de tareas a como estaban; desinstalar también.
 

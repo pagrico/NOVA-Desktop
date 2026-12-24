@@ -317,7 +317,7 @@ public partial class FilePane
         menu.IsOpen = true;
     }
 
-    static void CopyText(IEnumerable<string> lines) { try { Clipboard.SetText(string.Join(Environment.NewLine, lines)); } catch (System.Runtime.InteropServices.COMException ex) { Log.Error("Portapapeles ocupado", ex); } }
+    static void CopyText(IEnumerable<string> lines) => Clips.ClipboardHistory.Copy(string.Join(Environment.NewLine, lines));
     public void CopyPaths() => CopyText(SelectedPaths);
     public void QuickLook() { if (Selected.Count > 0 && !IsBin) new QuickLookWindow(this).Show(); }
 

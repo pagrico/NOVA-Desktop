@@ -30,6 +30,7 @@ public sealed class SettingsWindow : NovaWindow
         ("Ventanas", "\uE737", "disenos zonas perfiles atajo separacion recordar", w => w.WindowsPage()),
         ("Explorador", "\uE8B7", "files archivos carpeta vista atajo", w => w.FilesPage()),
         ("Buscador", "\uE721", "lanzador atajo recientes web portapapeles", w => w.QuickPage()),
+        ("Portapapeles", "\uE77F", "historial copiar pegar privacidad caducar cifrado contrasenas", w => w.ClipsPage()),
         ("Notificaciones", "\uEA8F", "avisos no molestar horas tranquilas", w => w.NoticePage()),
         ("Automatizar", "\uE945", "reglas descargas ordenar", w => w.AutoPage()),
         ("Actualizar", "\uE895", "version registros copia novedades", w => w.UpdatePage()),
@@ -317,9 +318,27 @@ public sealed class SettingsWindow : NovaWindow
             Toggle("Enseñar lo reciente", "Al abrirlo, lo último que has abierto desde él. Los favoritos se marcan con Ctrl+D.", q.KeepRecent, v => { q.KeepRecent = v; if (!v) q.Recent.Clear(); }, false),
             Toggle("Ofrecer la búsqueda en la web", "NOVA no envía nada mientras escribes: solo se abre tu navegador si lo eliges.", q.Web, v => q.Web = v, false),
             Toggle("Incluir el portapapeles", "Mezcla el historial con los demás resultados. Apagado, sale solo en su categoría.", q.Clipboard, v => q.Clipboard = v, false),
-            Toggle("Historial del portapapeles", "Se guarda solo en memoria e ignora lo que marcan los gestores de contraseñas.", S.ClipboardHistory, v => { S.ClipboardHistory = v; if (!v) Quick.ClipboardHistory.Items.Clear(); }, false),
             ActionRow("Olvidar lo aprendido", "NOVA ordena los resultados según lo que más usas. Solo se guarda en este equipo.", "Olvidar", () => { S.Usage.Clear(); q.Recent.Clear(); Apply(false); }),
             Make.Card(Make.Text("Tab cambia de categoría. También se eligen escribiendo una palabra y un espacio:\n\napp  aplicaciones\nfile  archivos\nfolder  carpetas\nsystem  NOVA y Windows\nclip  portapapeles\nweb  direcciones y búsquedas\ncalc  cálculos (15% de 200, sqrt(2)…)", 13, dim: true, wrap: true)));
+    }
+
+    internal static string Hours(int hours) => hours switch { < 1 => "nunca", 1 => "1 hora", < 24 => $"{hours} horas", 24 => "1 día", _ => $"{hours / 24} días" };
+
+    UIElement ClipsPage()
+    {
+        var c = S.Clips; const string about = "Lo que copias, a mano para volver a usarlo. Nunca sale de este equipo: tú decides qué se guarda y cuánto tiempo.";
+        var on = Toggle("Guardar lo que copio", "Apagarlo no borra lo que ya hay: eso se hace con «Vaciar» en su ventana, donde también puedes pausarlo un rato.", S.ClipboardHistory, v => { S.ClipboardHistory = v; Dispatcher.BeginInvoke(Refresh); }, false);
+        if (!S.ClipboardHistory) return Page("Portapapeles", about, on);
+        static UIElement Head(string text) { var t = Make.Text(text, 13, dim: true, bold: true); t.Margin = new(2, 12, 0, 8); return t; }
+        return Page("Portapapeles", about, on,
+            ActionRow("Abrir el historial", "Buscar, pegar, fijar y ordenar en categorías.", "Abrir", () => Modules.Find("nova:clipboard")!.Open()),
+            TextRow("Atajo", "En blanco para desactivarlo. Windows+V sigue siendo el de Windows.", c.Hotkey, "Win+Alt+V", v => { c.Hotkey = v; App.RegisterHotkeys(this); }, 150), Head("Qué se guarda"),
+            Toggle("Textos y enlaces", null, c.Texts, v => c.Texts = v, false), Toggle("Imágenes", "Las ocho últimas, además de las fijadas.", c.Images, v => c.Images = v, false), Toggle("Archivos", "Solo dónde están, no su contenido.", c.Files, v => c.Files = v, false),
+            Toggle("Descartar datos delicados", "Números de tarjeta, cuentas bancarias y claves de servicios. Lo que copian los gestores de contraseñas no se guarda nunca.", c.SkipSensitive, v => c.SkipSensitive = v, false),
+            TextRow("Programas que se ignoran", "Lo que copies en ellos no se guarda. Separados por comas.", string.Join(", ", c.Ignored), "keepass, bitwarden", v => c.Ignored = Programs(v)), Head("Cuánto tiempo"),
+            Choice("Caduca lo que no fijes", null, [("Al cerrar NOVA o al llenarse", 0), ("En 1 hora", 1), ("En 8 horas", 8), ("En 1 día", 24), ("En 7 días", 168), ("En 30 días", 720)], c.Hours, v => c.Hours = v, false),
+            Range("Cuántos se recuerdan", "Sin contar los fijados.", 20, 300, c.Max, v => $"{v:0}", v => c.Max = (int)v, 10, desktop: false),
+            Choice("Conservar al cerrar NOVA", "Se guarda en tu carpeta de usuario, cifrado con tu cuenta de Windows.", [("Nada: solo en memoria", ClipSave.Nothing), ("Solo lo fijado y las categorías", ClipSave.Kept), ("Todo", ClipSave.All)], c.Save, v => { c.Save = v; if (v == ClipSave.Nothing) Clips.ClipboardHistory.Forget(); else Clips.ClipboardHistory.Touch(); }, false));
     }
 
     UIElement NoticePage()

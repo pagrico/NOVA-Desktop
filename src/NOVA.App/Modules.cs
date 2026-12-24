@@ -18,6 +18,7 @@ static class Modules
     [
         new("nova:files", "NOVA Files", "Explorador de archivos", "\uE8B7", "#586EF5", "explorador archivos carpetas files", () => App.OpenFiles(null)),
         new("nova:windows", "NOVA Ventanas", "Diseños, zonas y perfiles", "\uE737", "#3C8CE0", "ventanas window manager distribucion mitades organizar", () => App.ShowOne(() => new Arrange.WindowsWindow())),
+        new("nova:clipboard", "NOVA Portapapeles", "Todo lo que has copiado", "\uE77F", "#E0803C", "historial del portapapeles clipboard copiar pegar", Clips.ClipboardWindow.Toggle),
         new("nova:settings", "Ajustes de NOVA", "Apariencia, dock, widgets…", "\uE713", "#697082", "configuracion settings opciones", () => App.ShowSettings()),
     ];
     public static Module? Find(string id) => All.FirstOrDefault(m => m.Id == id);

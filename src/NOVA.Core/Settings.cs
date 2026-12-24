@@ -201,6 +201,7 @@ public sealed class Settings
     public NoticeSettings Notices { get; set; } = new();
     public WindowSettings Windows { get; set; } = new();
     public SearchSettings Search { get; set; } = new();
+    public ClipSettings Clips { get; set; } = new();
     public Look Look { get; set; } = new();
     public List<Workspace> Workspaces { get; set; } = [];
     public List<OrganizeRule> Rules { get; set; } = [];

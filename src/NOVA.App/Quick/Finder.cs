@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using Nova.App.Clips;
 using Nova.App.Desktop;
 using Nova.App.Files;
 using Nova.App.Shell;
@@ -37,9 +38,9 @@ static class Finder
         if (!typed && everything) return Home(c);
 
         if (typed && In("calc") && Calculator.TryEvaluate(q, out var value) && (mode == "calc" || q.AsSpan().IndexOfAny("+-*/^%(×÷") >= 0))
-        { var s = value.ToString("#,0.##########", System.Globalization.CultureInfo.CurrentCulture); all.Add(new(Kind.Calc, s, "Intro copia el resultado", "\uE8EF", 5000, () => ClipboardHistory.Put(new(value.ToString("0.##########", System.Globalization.CultureInfo.CurrentCulture), null, null, DateTime.Now)))); }
+        { var s = value.ToString("#,0.##########", System.Globalization.CultureInfo.CurrentCulture); all.Add(new(Kind.Calc, s, "Intro copia el resultado", "\uE8EF", 5000, () => ClipboardHistory.Copy(value.ToString("0.##########", System.Globalization.CultureInfo.CurrentCulture)))); }
         if (mode == "clip" || everything && c.ClipsInAll && f.Length >= 2)
-            all.AddRange(c.Clips.Where(x => !typed || x.Text.Contains(q, StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Pinned).Take(40).Select((x, i) => new Result(Kind.Clip, x.Text.Length > 160 ? x.Text[..160] : x.Text, (x.Pinned ? "Fijado · " : "") + $"{x.When:HH:mm} · Intro lo pega", x.Image is not null ? "\uEB9F" : x.Files is not null ? "\uE8B7" : "\uE8C8", 280 - i, () => Paste(x), Clip: x)));
+            all.AddRange(c.Clips.Where(x => !typed || x.Text.Contains(q, StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Pinned).Take(40).Select((x, i) => new Result(Kind.Clip, x.Text.Length > 160 ? x.Text[..160] : x.Text, (x.Pinned ? "Fijado · " : "") + $"{x.When:HH:mm} · Intro lo pega", x.Image is not null ? "\uEB9F" : x.Files is not null ? "\uE8B7" : "\uE8C8", 280 - i, () => ClipboardHistory.Paste(x), Clip: x)));
         // Las erratas solo se perdonan si nada se parece de verdad: si no, «dock» sacaría también «Donkey».
         if (!Collect(Fuzzy.Score) && typed) Collect(Fuzzy.Typo);
         if (typed && (mode == "web" || everything && c.Web))
@@ -81,13 +82,6 @@ static class Finder
         list.AddRange(c.Usage.OrderByDescending(u => u.Value).Select(u => u.Key).Where(seen.Add).Select(k => Find(k, Kind.Usual)).OfType<Result>().Take(5)); return list;
     }
 
-    static void Paste(Clip c)
-    {
-        ClipboardHistory.Put(c);
-        // La ventana anterior recupera el foco al ocultarse el lanzador; entonces se envía Ctrl+V.
-        _ = Task.Delay(120).ContinueWith(_ => Native.Press(0x11, 0x56));
-    }
-
     static IEnumerable<(string Name, string Sub, string Glyph, string Words, Action Run)> Commands()
     {
         void Ui(Action a) => Application.Current.Dispatcher.BeginInvoke(a);
@@ -100,7 +94,6 @@ static class Finder
         yield return ("Ordenar Descargas", "Agrupa los archivos sueltos en carpetas", "\uE896", "organizar limpiar downloads", () => new Tools.OrganizeWindow(null, KnownFolders.Downloads).ShowDialog());
         yield return ("Mostrar u ocultar iconos del escritorio", "NOVA", "\uE7F4", "iconos escritorio", () => { App.Settings.Look.HideDesktopIcons = !DesktopShell.IconsHidden; App.SaveSettings(); App.ApplyDesktop(); });
         yield return ("Siguiente fondo", "Cambia el fondo de pantalla", "\uEB9F", "wallpaper fondo", () => Wallpapers.Next());
-        yield return ("Historial del portapapeles", "Lo último que has copiado", "\uE8C8", "clipboard copiar", () => Ui(() => App.ToggleQuick("clip ")));
         foreach (var w in App.Settings.Workspaces) yield return ($"Espacio {w.Name}", "Cambiar de espacio de trabajo", "\uE821", "perfil workspace " + Fuzzy.Fold(w.Name), () => App.SwitchWorkspace(w.Name));
         foreach (var p in Power.All) yield return (p.Name, "Windows", p.Glyph, p.Words, p.Run);
         yield return ("Centro de control", "Audio, Bluetooth, brillo y segundo plano", "\uE9E9", "volumen brillo bandeja iconos", () => Ui(App.ToggleCenter));

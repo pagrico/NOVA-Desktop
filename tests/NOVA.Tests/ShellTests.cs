@@ -13,7 +13,7 @@ public class ShellTests
     {
         var pixels = new byte[400 * 300 * 4]; for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i % 4 == 3 ? 255 : i / 1600);
         var image = System.Windows.Media.Imaging.BitmapSource.Create(400, 300, 96, 96, PixelFormats.Bgra32, null, pixels, 1600); image.Freeze();
-        var png = Nova.App.Quick.ClipboardHistory.Pack(image); var back = Nova.App.Quick.ClipboardHistory.Unpack(png);
+        var png = Nova.App.Clips.ClipboardHistory.Pack(image); var back = Nova.App.Clips.ClipboardHistory.Unpack(png);
         var again = new byte[pixels.Length]; back.CopyPixels(again, 1600, 0);
         Assert.Equal(pixels, again); Assert.True(png.Length < pixels.Length / 10);
     }

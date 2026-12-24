@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using Nova.App.Clips;
 using Nova.App.Desktop;
 using Nova.App.Files;
 using Nova.App.Shell;
@@ -152,9 +153,9 @@ public sealed class QuickWindow : Window
         var star = r.Key is null ? null : Make.Item(favorite ? "Quitar de favoritos" : "Añadir a favoritos", () => { if (!s.Favorites.Remove(r.Key)) s.Favorites.Add(r.Key); App.SaveSettings(); _ = UpdateAsync(); }, favorite ? "\uE8D9" : "\uE734", "Ctrl+D");
         var forget = r.Kind is Kind.Recent or Kind.Usual ? Make.Item("Quitar de esta lista", () => { s.Recent.Remove(r.Key!); App.Settings.Usage.Remove(r.Key!); App.SaveSettings(); _ = UpdateAsync(); }, "\uE711") : null;
         bool folder = r.FilePath is not null && r.IconPath is null; ContextMenu menu;
-        if (r.Clip is { } c) menu = Make.Menu(Do("Pegar", "\uE77F", r.Run, "Intro"), Do("Copiar", "\uE8C8", () => ClipboardHistory.Put(c)), new Separator(), Make.Item(c.Pinned ? "Dejar de fijar" : "Fijar", () => { c.Pinned ^= true; _ = UpdateAsync(); }, "\uE718", "Ctrl+S"), Make.Item("Borrar", () => { ClipboardHistory.Items.Remove(c); _ = UpdateAsync(); }, "\uE74D", "Supr"));
+        if (r.Clip is { } c) menu = Make.Menu(Do("Pegar", "\uE77F", r.Run, "Intro"), Do("Copiar", "\uE8C8", () => ClipboardHistory.Put(c)), new Separator(), Make.Item(c.Pinned ? "Dejar de fijar" : "Fijar", () => { c.Pinned ^= true; ClipboardHistory.Touch(); _ = UpdateAsync(); }, "\uE718", "Ctrl+S"), Make.Item("Borrar", () => { ClipboardHistory.Remove(c); _ = UpdateAsync(); }, "\uE74D", "Supr"));
         else if (r.FilePath is { } p) menu = Make.Menu(Do("Abrir", folder ? "\uE838" : "\uE8E5", () => { Remember(r); r.Run(); }, "Intro"), folder ? null : Do("Abrir con…", "\uE7AC", () => Launch.OpenWith(p)), Do("Mostrar en su carpeta", "\uE8DA", () => App.OpenFiles(Path.GetDirectoryName(p) is { } parent && folder ? parent : p), folder ? "" : "Ctrl+Intro"), new Separator(),
-            Do("Copiar", "\uE8C8", () => ClipboardHistory.Put(new("", null, [p], DateTime.Now))), Do("Copiar la ruta", "\uE8EF", () => ClipboardHistory.Put(new(p, null, null, DateTime.Now)), "Ctrl+Mayús+C"), folder ? Do("Abrir terminal aquí", "\uE756", () => Launch.Terminal(p)) : null, new Separator(), star, forget, Make.Item("Mantener en el dock", () => App.PinToDock(p), "\uE75B"), Do("Propiedades", "\uE946", () => Launch.Properties(p)));
+            Do("Copiar", "\uE8C8", () => ClipboardHistory.CopyFiles(p)), Do("Copiar la ruta", "\uE8EF", () => ClipboardHistory.Copy(p), "Ctrl+Mayús+C"), folder ? Do("Abrir terminal aquí", "\uE756", () => Launch.Terminal(p)) : null, new Separator(), star, forget, Make.Item("Mantener en el dock", () => App.PinToDock(p), "\uE75B"), Do("Propiedades", "\uE946", () => Launch.Properties(p)));
         else if (r.IconPath is { } app) { menu = StartHome.Menu(app, r.Title, Hide, null); if (forget is not null) menu.Items.Insert(2, forget); menu.Items.Insert(2, star); }
         else menu = Make.Menu(Do(r.Kind == Kind.Web ? "Abrir en el navegador" : r.Kind == Kind.Calc ? "Copiar el resultado" : "Ejecutar", "\uE768", () => { Remember(r); r.Run(); }, "Intro"), star, forget);
         if (at is not null) { menu.PlacementTarget = at; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.HorizontalOffset = 60; }
@@ -180,10 +181,10 @@ public sealed class QuickWindow : Window
             case Key.PageUp: for (int i = 0; i < 6; i++) Move(-1, false); break;
             case Key.Enter: Run(ctrl); break;
             case Key.K when ctrl: case Key.Apps: case Key.F10 when Keyboard.Modifiers == ModifierKeys.Shift: Actions(list.SelectedItem as UIElement); break;
-            case Key.C when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && r?.FilePath is { } p: Hide(); ClipboardHistory.Put(new(p, null, null, DateTime.Now)); break;
+            case Key.C when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && r?.FilePath is { } p: Hide(); ClipboardHistory.Copy(p); break;
             case Key.D when ctrl && r?.Key is { } key: if (!App.Settings.Search.Favorites.Remove(key)) App.Settings.Search.Favorites.Add(key); App.SaveSettings(); _ = UpdateAsync(); break;
-            case Key.S when ctrl && r?.Clip is { } c: c.Pinned ^= true; _ = UpdateAsync(); break;
-            case Key.Delete when r?.Clip is { } c && box.CaretIndex == box.Text.Length: ClipboardHistory.Items.Remove(c); _ = UpdateAsync(); break;
+            case Key.S when ctrl && r?.Clip is { } c: c.Pinned ^= true; ClipboardHistory.Touch(); _ = UpdateAsync(); break;
+            case Key.Delete when r?.Clip is { } c && box.CaretIndex == box.Text.Length: ClipboardHistory.Remove(c); _ = UpdateAsync(); break;
             default: return;
         }
         e.Handled = true;

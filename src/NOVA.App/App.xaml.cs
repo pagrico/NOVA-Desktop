@@ -37,15 +37,15 @@ public partial class App : Application
         Theme.Apply(Settings.Look);
         if (Settings.Workspaces.Count == 0) Settings.Workspaces = Workspaces.Defaults();
         Hub = new(); Make.CloseMenusOutside();
-        Hub.ClipboardChanged += ClipboardHistory.Capture;
+        Clips.ClipboardHistory.Start();
         Hub.DrivesChanged += OnDrives;
         Hub.DisplayChanged += () => ScreensChanged(true);
         Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => { ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }); };
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) ) ScreensChanged(false); };
         CreateTray(); RegisterHotkeys(null); WatchDownloads(); Arrange.WindowManager.Start();
-        triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { CheckTriggers(); Arrange.WindowManager.Remember(Native.GetForegroundWindow()); }, Dispatcher);
+        triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { CheckTriggers(); Arrange.WindowManager.Remember(Native.GetForegroundWindow()); Clips.ClipboardHistory.Tick(); }, Dispatcher);
         _ = Task.Run(CleanTemp);
-        SessionEnding += (_, _) => FlushSettings();
+        SessionEnding += (_, _) => { FlushSettings(); Clips.ClipboardHistory.Flush(); };
 
         if (Settings.FirstRun) new WelcomeWindow().Show();
         else
@@ -61,7 +61,7 @@ public partial class App : Application
 
     static void CleanTemp() { try { if (Directory.Exists(AppPaths.Temp)) Directory.Delete(AppPaths.Temp, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
 
-    protected override void OnExit(ExitEventArgs e) { WinKey.Stop(); Toasts.Stop(); FlushSettings(); tray?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e) { WinKey.Stop(); Toasts.Stop(); FlushSettings(); Clips.ClipboardHistory.Flush(); tray?.Dispose(); base.OnExit(e); }
 
     // ---------- Ajustes ----------
 
@@ -207,6 +207,7 @@ public partial class App : Application
         if (!Hub.SetHotkey(1, Settings.Hotkey, () => ToggleQuick())) bad.Add(Settings.Hotkey);
         if (!Hub.SetHotkey(2, Settings.FilesHotkey, () => OpenFiles(null))) bad.Add(Settings.FilesHotkey);
         if (!Hub.SetHotkey(3, Settings.Windows.Hotkey, Arrange.LayoutPicker.Toggle)) bad.Add(Settings.Windows.Hotkey);
+        if (!Hub.SetHotkey(4, Settings.Clips.Hotkey, Clips.ClipboardWindow.Toggle)) bad.Add(Settings.Clips.Hotkey);
         if (bad.Count == 0) return;
         var text = $"{string.Join(" y ", bad)} no está disponible: no es válido o ya lo usa otro programa. Elige otro en Ajustes.";
         if (owner is not null) Dialogs.Error(owner, "Atajo no disponible", text); else Notify("Atajo no disponible", text, () => ShowSettings("Buscador"));

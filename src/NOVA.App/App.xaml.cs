@@ -208,6 +208,7 @@ public partial class App : Application
         if (!Hub.SetHotkey(2, Settings.FilesHotkey, () => OpenFiles(null))) bad.Add(Settings.FilesHotkey);
         if (!Hub.SetHotkey(3, Settings.Windows.Hotkey, Arrange.LayoutPicker.Toggle)) bad.Add(Settings.Windows.Hotkey);
         if (!Hub.SetHotkey(4, Settings.Clips.Hotkey, Clips.ClipboardWindow.Toggle)) bad.Add(Settings.Clips.Hotkey);
+        if (!Hub.SetHotkey(5, Settings.Capture.Hotkey, () => Nova.App.Tools.Capture.Start(Nova.App.Tools.CaptureFor.Image))) bad.Add(Settings.Capture.Hotkey);
         if (bad.Count == 0) return;
         var text = $"{string.Join(" y ", bad)} no está disponible: no es válido o ya lo usa otro programa. Elige otro en Ajustes.";
         if (owner is not null) Dialogs.Error(owner, "Atajo no disponible", text); else Notify("Atajo no disponible", text, () => ShowSettings("Buscador"));

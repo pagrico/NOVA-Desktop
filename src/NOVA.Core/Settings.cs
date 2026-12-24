@@ -202,6 +202,7 @@ public sealed class Settings
     public WindowSettings Windows { get; set; } = new();
     public SearchSettings Search { get; set; } = new();
     public ClipSettings Clips { get; set; } = new();
+    public CaptureSettings Capture { get; set; } = new();
     public Look Look { get; set; } = new();
     public List<Workspace> Workspaces { get; set; } = [];
     public List<OrganizeRule> Rules { get; set; } = [];
@@ -265,4 +266,13 @@ public sealed class SearchSettings
     /// <summary>Mezclar el historial del portapapeles con el resto. Apagado: solo sale en su categoría.</summary>
     public bool Clipboard { get; set; }
     public bool Web { get; set; } = true;
+}
+
+public sealed class CaptureSettings
+{
+    public string Hotkey { get; set; } = "Win+Alt+S";
+    /// <summary>Vacío: «Capturas de NOVA» en Imágenes.</summary>
+    public string Folder { get; set; } = "";
+    /// <summary>Además de abrir el editor, dejarla ya copiada.</summary>
+    public bool Copy { get; set; } = true;
 }

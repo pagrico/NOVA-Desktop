@@ -23,6 +23,8 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 **NOVA Portapapeles.** Win+Alt+V abre todo lo que has copiado: textos con su formato, enlaces, colores, imágenes y archivos. Se busca, se previsualiza, se fija, se ordena en categorías y se pega con Intro. Tú decides qué se guarda, cuánto dura y qué programas se ignoran; las tarjetas, las cuentas bancarias y las claves se descartan solas.
 
+**NOVA Herramientas.** Utilidades que se abren desde el buscador, el menú del explorador o lo copiado: captura de pantalla con anotaciones (Win+Alt+S), copiar el texto de cualquier imagen, crear y leer códigos QR, convertir imágenes, audio y vídeo, comparar textos y carpetas, visor de registros de cualquier tamaño, editor de Markdown, JSON, transformar texto, unidades, contraseñas, calculadora, duplicados, espacio en disco y renombrado en lote. Todo se hace en tu equipo.
+
 **NOVA Files.** Pestañas, dos paneles, vista previa (código, Markdown, imágenes, comprimidos…), galería, búsqueda con filtros, renombrado en lote, duplicados, mapa de espacio, comparación de carpetas y deshacer.
 
 **Comprimidos.** Entra en ZIP, 7Z, RAR, TAR, GZ, BZ2 y XZ sin extraer. Crea ZIP, TAR.GZ y 7Z. Protegido frente a rutas maliciosas y bombas de descompresión.

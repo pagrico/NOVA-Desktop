@@ -307,6 +307,7 @@ public partial class FilePane
                 one is not null && IsRealFolder ? Make.Item("Añadir al dock", () => App.PinToDock(one.Path), "\uE718") : null,
                 one is { IsFolder: true } && IsRealFolder ? Make.Item("Abrir terminal aquí", () => Launch.Terminal(one.Path), "\uE756") : null,
                 one is not null && IsRealFolder ? Make.Item("Abrir en Visual Studio Code", () => Launch.Code(one.Path), "\uE943") : null,
+                IsRealFolder ? OpenInTools(sel) : null,
                 sel.Count == 2 && sel.All(i => i.IsFolder) && IsRealFolder ? Make.Item("Comparar estas carpetas", () => new CompareWindow(sel[0].Path, sel[1].Path).Show(), "\uE8AB") : null,
                 one is { IsFolder: true } && IsRealFolder ? Make.Item("Analizar espacio", () => new SpaceWindow(one.Path).Show(), "\uE9D9") : null,
                 IsRealFolder ? Make.Item("Propiedades", () => Launch.Properties(sel[0].Path), "\uE946", "Alt+Intro") : null,
@@ -315,6 +316,17 @@ public partial class FilePane
         menu.PlacementTarget = List;
         menu.Placement = PlacementMode.MousePoint;
         menu.IsOpen = true;
+    }
+
+    /// <summary>Las herramientas que sirven para lo elegido; null si no hay ninguna.</summary>
+    static MenuItem? OpenInTools(List<FileItem> sel)
+    {
+        if (sel.Any(i => i.IsFolder)) return null; string[] paths = [.. sel.Select(i => i.Path)]; var items = new List<object>(); bool All(params FileKind[] kinds) => sel.All(i => kinds.Contains(FileKinds.Of(i.Path)));
+        void Add(string text, string id, string glyph) => items.Add(Make.Item(text, () => Toolbox.Open(id, new(paths)), glyph)); var ext = Path.GetExtension(paths[0]).ToLowerInvariant(); bool text = sel.Count == 1 && !All(FileKind.Image, FileKind.Video, FileKind.Audio, FileKind.Archive, FileKind.App) && ext is not (".pdf" or ".doc" or ".docx" or ".xls" or ".xlsx" or ".ppt" or ".pptx" or ".odt" or ".ods" or ".odp" or ".epub" or ".dwg" or ".dll" or ".bin");
+        if (All(FileKind.Image, FileKind.Audio, FileKind.Video)) Add("Convertir a otro formato…", "convert", "\uE8AF"); if (sel.Count == 1 && All(FileKind.Image)) Add("Leer código QR", "qr", "\uED14");
+        if (sel.Count == 2 && All(FileKind.Document, FileKind.Code, FileKind.Other)) Add("Comparar estos dos textos", "diff", "\uE8AB");
+        if (text) { if (ext is ".md" or ".markdown") Add("Editar Markdown", "markdown", "\uE8A5"); if (ext == ".json") Add("Ordenar y validar JSON", "json", "\uE943"); Add("Transformar el texto", "text", "\uE8D2"); Add("Ver como registro", "log", "\uE9F9"); }
+        return items.Count == 0 ? null : Make.Sub("Herramientas", "\uE90F", [.. items]);
     }
 
     static void CopyText(IEnumerable<string> lines) => Clips.ClipboardHistory.Copy(string.Join(Environment.NewLine, lines));

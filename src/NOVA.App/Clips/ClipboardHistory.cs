@@ -100,6 +100,17 @@ static class ClipboardHistory
     // ---------- Volver a copiar ----------
 
     public static void Copy(string text) => Put(new() { Text = text, When = DateTime.Now });
+    /// <summary>Para contraseñas: ni NOVA ni el historial de Windows lo guardan, y a los 30 segundos se borra si sigue ahí.</summary>
+    public static void CopySecret(string text)
+    {
+        try
+        {
+            var d = new DataObject(); d.SetText(text); foreach (var mark in new[] { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" }) d.SetData(mark, new MemoryStream(new byte[4]));
+            Clipboard.SetDataObject(d, copy: true); uint mine = GetClipboardSequenceNumber();
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; t.Tick += (_, _) => { t.Stop(); try { if (GetClipboardSequenceNumber() == mine) Clipboard.Clear(); } catch (COMException) { } }; t.Start();
+        }
+        catch (COMException ex) { Log.Error("Portapapeles ocupado", ex); }
+    }
     public static void CopyFiles(params string[] files) => Put(new() { Files = files, When = DateTime.Now });
 
     public static void Put(Clip c, bool plain = false)

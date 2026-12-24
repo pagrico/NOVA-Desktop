@@ -18,7 +18,7 @@ using Nova.Core.Files;
 namespace Nova.App.Files;
 
 /// <summary>Vista previa universal. Lee solo el principio de los archivos grandes y nunca ejecuta nada.</summary>
-public sealed partial class PreviewView : Grid
+public sealed class PreviewView : Grid
 {
     const int MaxText = 512 * 1024, MaxColored = 80 * 1024;
     readonly ContentControl host = new() { Focusable = false };
@@ -122,19 +122,7 @@ public sealed partial class PreviewView : Grid
     async Task<UIElement?> Image(string path, CancellationToken ct)
     {
         int limit = large ? 3000 : 900;
-        var (image, w, h, turn) = await Task.Run(() =>
-        {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var frame = BitmapFrame.Create(file, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
-            int width = frame.PixelWidth, height = frame.PixelHeight, rotate = 0;
-            try { if (frame.Metadata is BitmapMetadata m && m.GetQuery("System.Photo.Orientation") is ushort o) rotate = o switch { 3 => 180, 6 => 90, 8 => 270, _ => 0 }; } catch (NotSupportedException) { }
-            file.Position = 0;
-            var b = new BitmapImage();
-            b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.StreamSource = file;
-            if (Math.Max(width, height) > limit) { if (width >= height) b.DecodePixelWidth = limit; else b.DecodePixelHeight = limit; } // una foto de 100 MP no ocupa 400 MB
-            b.EndInit(); b.Freeze();
-            return (b, width, height, rotate);
-        }, ct);
+        var (image, w, h, turn) = await Task.Run(() => Pictures.Load(path, limit), ct);
         ct.ThrowIfCancellationRequested();
         if (!large) Row("Dimensiones", turn is 90 or 270 ? $"{h} × {w}" : $"{w} × {h}");
         angle = turn; zoom = 1;
@@ -259,74 +247,15 @@ public sealed partial class PreviewView : Grid
         ct.ThrowIfCancellationRequested();
         if (text is null) return null;
         FrameworkElement view;
-        if (ext == ".md" && !cut) view = Reader(Markdown(text));
-        else if (text.Length <= MaxColored && FileKinds.Of(path) == FileKind.Code) view = Reader(Colored(text));
-        else view = new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, FontFamily = Mono, FontSize = 12.5, Background = Brushes.Transparent, BorderThickness = new(0), VerticalContentAlignment = VerticalAlignment.Top, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        if (ext == ".md" && !cut) view = Reading.Page(Reading.Markdown(text));
+        else if (text.Length <= MaxColored && FileKinds.Of(path) == FileKind.Code) view = Reading.Page(Reading.Code(text));
+        else view = new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, FontFamily = Reading.Mono, FontSize = 12.5, Background = Brushes.Transparent, BorderThickness = new(0), VerticalContentAlignment = VerticalAlignment.Top, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         if (!cut) return view;
         var note = Make.Text($"Se muestran los primeros {Format.Size(MaxText)}", 11.5, dim: true); note.Margin = new(6, 6, 0, 0);
         return Make.Rows((Make.Star, view), (Make.Auto, note));
     }
 
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
-
-    static RichTextBox Reader(FlowDocument doc)
-    {
-        var r = new RichTextBox(doc) { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new(0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new(6) };
-        return r.Res(Control.ForegroundProperty, "Text");
-    }
-
-    [GeneratedRegex("""(?<c>//[^\n]*|/\*[\s\S]*?\*/|<!--[\s\S]*?-->|(?<=^|\s)#(?![0-9a-fA-F]{3,8}\b)[^\n]*|(?<=^|\s)--[^\n]*)|(?<s>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(?<n>\b\d[\d_.xXa-fA-F]*\b)|(?<k>\b(?:abstract|and|as|async|await|base|bool|break|case|catch|class|const|continue|def|default|delete|do|elif|else|enum|export|extends|false|False|finally|float|for|foreach|from|function|if|implements|import|in|int|interface|internal|is|lambda|let|long|namespace|new|None|not|null|or|out|override|package|pass|private|protected|public|raise|readonly|record|ref|return|sealed|self|static|string|struct|super|switch|this|throw|true|True|try|type|typeof|using|var|virtual|void|while|with|yield|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE|JOIN|ON|AND|OR|ORDER|GROUP|BY|INTO|VALUES|select|where|insert|update|create|table|join|order|group|by|into|values)\b)|(?<t></?[A-Za-z][\w:.-]*|/?>)""", RegexOptions.Multiline)]
-    private static partial Regex Tokens();
-
-    static FlowDocument Colored(string text)
-    {
-        bool dark = Theme.Current.Dark;
-        Brush B(string d, string l) { var b = new SolidColorBrush(Theme.Parse(dark ? d : l)); b.Freeze(); return b; }
-        Brush comment = B("#6F8B74", "#5F7A64"), str = B("#E0A87E", "#A3541B"), num = B("#B5CEA8", "#1C7A4B"), key = B("#8FA8FF", "#3A4FD0"), tag = B("#6CC7D9", "#147A90");
-        var p = new Paragraph { Margin = new(0) };
-        int at = 0;
-        foreach (Match m in Tokens().Matches(text))
-        {
-            if (m.Index > at) p.Inlines.Add(new Run(text[at..m.Index]));
-            p.Inlines.Add(new Run(m.Value) { Foreground = m.Groups["c"].Success ? comment : m.Groups["s"].Success ? str : m.Groups["n"].Success ? num : m.Groups["k"].Success ? key : tag });
-            at = m.Index + m.Length;
-        }
-        p.Inlines.Add(new Run(text[at..]));
-        return new FlowDocument(p) { FontFamily = Mono, FontSize = 12.5, PageWidth = 2400 }; // ancho fijo: el código no se parte
-    }
-
-    [GeneratedRegex(@"\*\*(?<b>.+?)\*\*|`(?<c>[^`]+)`|\[(?<l>[^\]]+)\]\([^)]+\)|\*(?<i>[^*]+)\*")]
-    private static partial Regex MdInline();
-
-    static FlowDocument Markdown(string text)
-    {
-        var doc = new FlowDocument { FontFamily = (FontFamily)Application.Current.Resources["UiFont"], FontSize = 13.5 };
-        void Inline(Paragraph p, string s)
-        {
-            int at = 0;
-            foreach (Match m in MdInline().Matches(s))
-            {
-                p.Inlines.Add(new Run(s[at..m.Index]));
-                p.Inlines.Add(m.Groups["b"].Success ? new Bold(new Run(m.Groups["b"].Value)) : m.Groups["c"].Success ? new Run(m.Groups["c"].Value) { FontFamily = Mono } : m.Groups["l"].Success ? new Underline(new Run(m.Groups["l"].Value)) : new Italic(new Run(m.Groups["i"].Value)));
-                at = m.Index + m.Length;
-            }
-            p.Inlines.Add(new Run(s[at..]));
-        }
-        bool code = false;
-        foreach (var raw in text.Split('\n'))
-        {
-            var line = raw.TrimEnd('\r');
-            if (line.StartsWith("```")) { code = !code; continue; }
-            var p = new Paragraph { Margin = new(0, 3, 0, 3) };
-            if (code) { p.FontFamily = Mono; p.FontSize = 12.5; p.Margin = new(12, 0, 0, 0); p.Inlines.Add(new Run(line)); }
-            else if (line.TrimStart('#') is var h && h.Length < line.Length && h.StartsWith(' ')) { int level = line.Length - h.Length; p.FontSize = Math.Max(14, 26 - level * 3); p.FontWeight = FontWeights.SemiBold; p.Margin = new(0, 12, 0, 4); Inline(p, h.Trim()); }
-            else if (line.TrimStart() is var t && (t.StartsWith("- ") || t.StartsWith("* "))) { p.Margin = new(12 + 6 * (line.Length - t.Length), 1, 0, 1); Inline(p, "•  " + t[2..]); }
-            else Inline(p, line);
-            doc.Blocks.Add(p);
-        }
-        return doc;
-    }
 }
 
 /// <summary>Vista rápida a pantalla grande. Flechas para pasar de archivo, Espacio o Esc para cerrar.</summary>

@@ -200,7 +200,8 @@ public sealed class FilesWindow : NovaWindow
             Make.Menu(Make.Item("Renombrar en lote…", () => { new RenameWindow(this, [.. (Pane.Selected.Count > 0 ? Pane.Selected : Pane.Visible).Select(i => i.Path)]).ShowDialog(); _ = Pane.ReloadAsync(true); }, "\uE8AC", enabled: Pane.IsRealFolder),
                 Make.Item("Buscar duplicados", () => new DuplicatesWindow(folder).Show(), "\uE8C8"), Make.Item("Analizar espacio", () => new SpaceWindow(folder).Show(), "\uE9D9"),
                 Make.Item("Comparar carpetas", () => new CompareWindow(current?.Main.IsRealFolder == true ? current.Main.Location : "", current?.Second?.IsRealFolder == true ? current.Second.Location : "").Show(), "\uE8AB"),
-                Make.Item("Ordenar una carpeta…", () => { new OrganizeWindow(this, folder).ShowDialog(); _ = Pane.ReloadAsync(true); }, "\uE7B8"), new Separator(),
+                Make.Item("Ordenar una carpeta…", () => { new OrganizeWindow(this, folder).ShowDialog(); _ = Pane.ReloadAsync(true); }, "\uE7B8"),
+                Make.Item("Todas las herramientas…", () => Modules.Find("nova:tools")!.Open(), "\uE90F"), new Separator(),
                 Make.Item("Ajustes de NOVA", () => App.ShowSettings("Explorador"), "\uE713")).OpenBelow(tools);
         }, "", "\uE90F");
         UIElement Sep() => new Border { Width = 1, Height = 18, Margin = new(6, 0, 6, 0) }.Res(Border.BackgroundProperty, "Line");

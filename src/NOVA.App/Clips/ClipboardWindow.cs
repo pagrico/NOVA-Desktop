@@ -8,7 +8,9 @@ using Nova.App.Files;
 using Nova.App.Quick;
 using Nova.App.Shell;
 using Nova.App.Ui;
+using Nova.App.Tools;
 using Nova.Core;
+using Nova.Core.Files;
 
 namespace Nova.App.Clips;
 
@@ -169,8 +171,16 @@ public sealed class ClipboardWindow : NovaWindow
             target != 0 ? Make.Item("Pegar", () => Paste(), "\uE77F", "Intro") : null, target != 0 && (c.Html ?? c.Rtf) is not null ? Make.Item("Pegar sin formato", () => Paste(true), "\uE8D2", "Mayús+Intro") : null,
             Make.Item("Copiar", () => ClipboardHistory.Put(c), "\uE8C8", "Ctrl+C"), (c.Html ?? c.Rtf) is not null ? Make.Item("Copiar sin formato", () => ClipboardHistory.Put(c, true), "\uE8E9") : null,
             c.Kind == ClipKind.Link ? Make.Item("Abrir en el navegador", () => Launch.Open(c.Text.Trim()), "\uE774") : null, c.Files is { } f ? Make.Item("Mostrar en NOVA Files", () => App.OpenFiles(f[0]), "\uE8DA") : null,
-            c.Files is { Length: > 0 } files ? Make.Item("Copiar las rutas", () => ClipboardHistory.Copy(string.Join(Environment.NewLine, files)), "\uE8EF") : Make.Item("Guardar como archivo…", () => Save(c), "\uE74E"), new Separator(),
+            c.Files is { Length: > 0 } files ? Make.Item("Copiar las rutas", () => ClipboardHistory.Copy(string.Join(Environment.NewLine, files)), "\uE8EF") : Make.Item("Guardar como archivo…", () => Save(c), "\uE74E"), InTools(c), new Separator(),
             Make.Item(c.Pinned ? "Dejar de fijar" : "Fijar", () => Pin(c), c.Pinned ? "\uE77A" : "\uE718", "Ctrl+S"), Make.Sub("Categoría", "\uE8EC", [.. groups]), new Separator(), Make.Item("Borrar", () => ClipboardHistory.Remove(c), "\uE74D", "Supr"));
+    }
+
+    static MenuItem? InTools(Clip c)
+    {
+        MenuItem I(string text, string id, string glyph) => Make.Item(text, () => Toolbox.Open(id, c.Image is not null ? new(Image: ClipboardHistory.Unpack(c.Image)) : c.Files is not null ? new(c.Files) : new(Text: c.Text)), glyph);
+        if (c.Files is { } f) return f.All(p => FileKinds.Of(p) is FileKind.Image or FileKind.Audio or FileKind.Video) ? I("Convertir a otro formato…", "convert", "\uE8AF") : null;
+        if (c.Image is { } png) return Make.Sub("Herramientas", "\uE90F", Make.Item("Anotar", () => Capture.Edit(ClipboardHistory.Unpack(png)), "\uE70F"), Make.Item("Copiar el texto que se ve", () => _ = Capture.CopyTextAsync(ClipboardHistory.Unpack(png)), "\uE8C1"), I("Leer código QR", "qr", "\uED14"));
+        return Make.Sub("Herramientas", "\uE90F", I("Transformar texto", "text", "\uE8D2"), I("Comparar con otro texto", "diff", "\uE8AB"), c.Text.TrimStart() is ['{' or '[', ..] ? I("Ordenar y validar JSON", "json", "\uE943") : I("Abrir como Markdown", "markdown", "\uE8A5"), I("Crear código QR", "qr", "\uED14"));
     }
 
     void Save(Clip c)

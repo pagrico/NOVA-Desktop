@@ -7,6 +7,7 @@ using Nova.App.Desktop;
 using Nova.App.Files;
 using Nova.App.Shell;
 using Nova.App.Ui;
+using Nova.App.Tools;
 using Nova.Core;
 
 namespace Nova.App;
@@ -31,6 +32,7 @@ public sealed class SettingsWindow : NovaWindow
         ("Explorador", "\uE8B7", "files archivos carpeta vista atajo", w => w.FilesPage()),
         ("Buscador", "\uE721", "lanzador atajo recientes web portapapeles", w => w.QuickPage()),
         ("Portapapeles", "\uE77F", "historial copiar pegar privacidad caducar cifrado contrasenas", w => w.ClipsPage()),
+        ("Capturas", "\uE722", "captura pantalla recorte anotar atajo carpeta herramientas", w => w.CapturePage()),
         ("Notificaciones", "\uEA8F", "avisos no molestar horas tranquilas", w => w.NoticePage()),
         ("Automatizar", "\uE945", "reglas descargas ordenar", w => w.AutoPage()),
         ("Actualizar", "\uE895", "version registros copia novedades", w => w.UpdatePage()),
@@ -339,6 +341,16 @@ public sealed class SettingsWindow : NovaWindow
             Choice("Caduca lo que no fijes", null, [("Al cerrar NOVA o al llenarse", 0), ("En 1 hora", 1), ("En 8 horas", 8), ("En 1 día", 24), ("En 7 días", 168), ("En 30 días", 720)], c.Hours, v => c.Hours = v, false),
             Range("Cuántos se recuerdan", "Sin contar los fijados.", 20, 300, c.Max, v => $"{v:0}", v => c.Max = (int)v, 10, desktop: false),
             Choice("Conservar al cerrar NOVA", "Se guarda en tu carpeta de usuario, cifrado con tu cuenta de Windows.", [("Nada: solo en memoria", ClipSave.Nothing), ("Solo lo fijado y las categorías", ClipSave.Kept), ("Todo", ClipSave.All)], c.Save, v => { c.Save = v; if (v == ClipSave.Nothing) Clips.ClipboardHistory.Forget(); else Clips.ClipboardHistory.Touch(); }, false));
+    }
+
+    UIElement CapturePage()
+    {
+        var c = S.Capture;
+        return Page("Capturas", "Un trozo, una ventana o el monitor entero, y encima flechas, texto o lo que quieras tapar.",
+            ActionRow("Capturar ahora", "Arrastra un trozo o pulsa una ventana. Con Intro, todo el monitor.", "Capturar", () => Capture.Start(CaptureFor.Image)),
+            TextRow("Atajo", "En blanco para desactivarlo. Windows+Mayús+S sigue siendo el de Windows.", c.Hotkey, "Win+Alt+S", v => { c.Hotkey = v; App.RegisterHotkeys(this); }, 150),
+            Toggle("Copiarla nada más hacerla", "Así ya se puede pegar aunque no toques nada más.", c.Copy, v => c.Copy = v, false),
+            ActionRow("Carpeta donde se guardan", c.Folder.Length > 0 ? c.Folder : "«Capturas de NOVA», dentro de Imágenes.", "Cambiar", () => { if (Dialogs.PickFolder("Dónde guardar las capturas", c.Folder) is { } p) { c.Folder = p; App.SaveSettings(); Refresh(); } }));
     }
 
     UIElement NoticePage()

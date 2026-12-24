@@ -9,7 +9,7 @@ using Nova.Core.Quick;
 
 namespace Nova.App.Quick;
 
-enum Kind { Calc, App, Nova, File, Folder, Clip, Windows, Web, Favorite, Recent, Usual }
+enum Kind { Calc, App, Tool, Nova, File, Folder, Clip, Windows, Web, Favorite, Recent, Usual }
 
 /// <param name="Key">Con qué se recuerda: ruta, aplicación o «cmd:nombre». null: no se recuerda.</param>
 sealed record Result(Kind Kind, string Title, string Subtitle, string Glyph, int Score, Action Run, string? Key = null, string? IconPath = null, string? FilePath = null, Clip? Clip = null);
@@ -22,9 +22,9 @@ static class Finder
 
     public static string Title(Kind k) => k switch
     {
-        Kind.Calc => "Cálculo", Kind.App => "Aplicaciones", Kind.Nova => "NOVA", Kind.File => "Archivos", Kind.Folder => "Carpetas", Kind.Clip => "Portapapeles", Kind.Windows => "Windows", Kind.Web => "Web", Kind.Favorite => "Favoritos", Kind.Recent => "Recientes", _ => "Lo que más usas",
+        Kind.Calc => "Cálculo", Kind.App => "Aplicaciones", Kind.Tool => "Herramientas", Kind.Nova => "NOVA", Kind.File => "Archivos", Kind.Folder => "Carpetas", Kind.Clip => "Portapapeles", Kind.Windows => "Windows", Kind.Web => "Web", Kind.Favorite => "Favoritos", Kind.Recent => "Recientes", _ => "Lo que más usas",
     };
-    static int Room(Kind k) => k switch { Kind.App => 5, Kind.File => 5, Kind.Folder => 3, Kind.Nova => 4, Kind.Windows => 3, Kind.Clip => 3, _ => 8 };
+    static int Room(Kind k) => k switch { Kind.App => 5, Kind.File => 5, Kind.Folder => 3, Kind.Tool => 4, Kind.Nova => 4, Kind.Windows => 3, Kind.Clip => 3, _ => 8 };
 
     /// <summary>Lo que necesita una búsqueda, copiado para poder leerlo desde otro hilo.</summary>
     public sealed record Context(Dictionary<string, int> Usage, List<Clip> Clips, List<string> Favorites, List<string> Recent, bool ClipsInAll, bool Web);
@@ -39,6 +39,8 @@ static class Finder
 
         if (typed && In("calc") && Calculator.TryEvaluate(q, out var value) && (mode == "calc" || q.AsSpan().IndexOfAny("+-*/^%(×÷") >= 0))
         { var s = value.ToString("#,0.##########", System.Globalization.CultureInfo.CurrentCulture); all.Add(new(Kind.Calc, s, "Intro copia el resultado", "\uE8EF", 5000, () => ClipboardHistory.Copy(value.ToString("0.##########", System.Globalization.CultureInfo.CurrentCulture)))); }
+        if (typed && In("calc") && Nova.Core.Tools.Units.Parse(q) is { } unit)
+        { var s = Nova.Core.Tools.Units.Show(unit.Result); all.Add(new(Kind.Calc, $"{s} {unit.To.Symbol}", $"{unit.From.Name} a {unit.To.Name.ToLower()} · Intro copia el resultado", "\uE9D2", 5000, () => ClipboardHistory.Copy(s))); }
         if (mode == "clip" || everything && c.ClipsInAll && f.Length >= 2)
             all.AddRange(c.Clips.Where(x => !typed || x.Text.Contains(q, StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Pinned).Take(40).Select((x, i) => new Result(Kind.Clip, x.Text.Length > 160 ? x.Text[..160] : x.Text, (x.Pinned ? "Fijado · " : "") + $"{x.When:HH:mm} · Intro lo pega", x.Image is not null ? "\uEB9F" : x.Files is not null ? "\uE8B7" : "\uE8C8", 280 - i, () => ClipboardHistory.Paste(x), Clip: x)));
         // Las erratas solo se perdonan si nada se parece de verdad: si no, «dock» sacaría también «Donkey».
@@ -69,7 +71,7 @@ static class Finder
     }
 
     static Result OfApp(IndexedApp a, int score = 0) => new(Kind.App, a.Name, "Aplicación", "\uE7C3", score, () => Launch.Open(a.Path), a.Path, IconPath: a.Path);
-    static Result OfCommand((string Name, string Sub, string Glyph, string Words, Action Run) m, int score = 0) => new(m.Sub == "Windows" || m.Sub == "Configuración de Windows" ? Kind.Windows : Kind.Nova, m.Name, m.Sub, m.Glyph, score, m.Run, "cmd:" + m.Name);
+    static Result OfCommand((string Name, string Sub, string Glyph, string Words, Action Run) m, int score = 0) => new(m.Sub == "Windows" || m.Sub == "Configuración de Windows" ? Kind.Windows : m.Sub.StartsWith("Herramienta") ? Kind.Tool : Kind.Nova, m.Name, m.Sub, m.Glyph, score, m.Run, "cmd:" + m.Name);
     static Result OfFile(string path, bool folder, int score = 0) => new(folder ? Kind.Folder : Kind.File, Path.GetFileName(path) is { Length: > 0 } n ? n : path, Path.GetDirectoryName(path) ?? "", folder ? "\uE8B7" : "\uE8A5", score, () => { if (folder) App.OpenFiles(path); else { App.RememberRecent(path); Launch.Open(path); } }, path, IconPath: folder ? null : path, FilePath: path);
 
     /// <summary>Lo que sale antes de escribir nada.</summary>
@@ -86,6 +88,7 @@ static class Finder
     {
         void Ui(Action a) => Application.Current.Dispatcher.BeginInvoke(a);
         foreach (var m in Modules.All) yield return (m.Name, m.About, m.Glyph, m.Words, () => Ui(m.Open));
+        foreach (var t in Tools.Toolbox.All) yield return (t.Name, "Herramienta · " + t.About, t.Glyph, t.Words, () => Ui(() => Tools.Toolbox.Open(t.Id)));
         foreach (var l in App.Settings.Windows.All) yield return ($"Repartir ventanas: {l.Name}", "En el monitor del ratón", "\uE737", "diseno layout " + Fuzzy.Fold(l.Name), () => Ui(() => { var c = System.Windows.Forms.Cursor.Position; _ = Nova.App.Arrange.WindowManager.ArrangeAsync(Displays.At(c), l); }));
         foreach (var p in App.Settings.Windows.Profiles) yield return ($"Colocar ventanas: {p.Name}", "Perfil de NOVA Ventanas", "\uE737", "perfil " + Fuzzy.Fold(p.Name), () => Ui(() => _ = Nova.App.Arrange.WindowManager.Apply(p)));
         foreach (var p in SettingsWindow.Pages) yield return ($"Ajustes: {p.Name}", "Ajustes de NOVA", p.Glyph, "ajustes " + p.Words, () => Ui(() => App.ShowSettings(p.Name)));

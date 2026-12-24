@@ -13,11 +13,15 @@ sealed class MessageHub
     readonly int taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
     readonly int shellHook = Native.RegisterWindowMessage("SHELLHOOK");
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool RegisterShellHookWindow(nint h);
-    readonly Native.WinEventProc foregroundProc; // referencia viva: si la recoge el GC, Windows llama a memoria liberada
+    readonly Native.WinEventProc foregroundProc, moveProc; // referencia viva: si la recoge el GC, Windows llama a memoria liberada
 
     public event Action? ClipboardChanged, DrivesChanged, DisplayChanged, ExplorerRestarted, ForegroundChanged, WallpaperChanged;
     /// <summary>Una ventana pide atención (parpadeo en la barra de Windows).</summary>
     public event Action<nint>? Flashed;
+    /// <summary>Se ha creado una ventana; puede que aún no se vea.</summary>
+    public event Action<nint>? WindowOpened;
+    /// <summary>El usuario empieza (true) o termina (false) de mover o cambiar de tamaño una ventana.</summary>
+    public event Action<nint, bool>? WindowMoving;
 
     public MessageHub()
     {
@@ -27,6 +31,8 @@ sealed class MessageHub
         var dispatcher = Dispatcher.CurrentDispatcher;
         foregroundProc = (_, _, _, _, _, _, _) => dispatcher.BeginInvoke(DispatcherPriority.Background, () => ForegroundChanged?.Invoke());
         Native.SetWinEventHook(3, 3, 0, foregroundProc, 0, 0, 0);
+        moveProc = (_, ev, h, _, _, _, _) => dispatcher.BeginInvoke(DispatcherPriority.Input, () => WindowMoving?.Invoke(h, ev == 0xA));
+        Native.SetWinEventHook(0xA, 0xB, 0, moveProc, 0, 0, 0);
     }
 
     /// <returns>false si la combinación no es válida o ya la usa otro programa.</returns>
@@ -65,6 +71,7 @@ sealed class MessageHub
         else if (msg == 0x1A && w == 0x14) WallpaperChanged?.Invoke(); // WM_SETTINGCHANGE, SPI_SETDESKWALLPAPER
         else if (msg is Native.WM_DISPLAYCHANGE or Native.WM_DPICHANGED) DisplayChanged?.Invoke();
         else if (msg == shellHook && w == 0x8006) Flashed?.Invoke(l);
+        else if (msg == shellHook && w == 1) WindowOpened?.Invoke(l);
         else if (msg == taskbarCreated) ExplorerRestarted?.Invoke();
         return 0;
     }

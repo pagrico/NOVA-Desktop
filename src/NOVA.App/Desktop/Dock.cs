@@ -188,13 +188,13 @@ public sealed class DockWindow : Window
         s.Picture.Source = await Icons.LoadAsync(s.Path, 128) ?? Tile("\uE7C3", Color.FromRgb(90, 98, 115));
     }
 
-    static ImageSource? NovaTile(string path) => path switch
+    internal static ImageSource? NovaTile(string path) => path switch
     {
         "nova:start" => App.IconImage.Decoder.Frames.MaxBy(f => f.PixelWidth),
-        "nova:files" => Tile("\uE8B7", Color.FromRgb(88, 110, 245)), "nova:quick" => Tile("\uE721", Color.FromRgb(20, 160, 150)), "nova:settings" => Tile("\uE713", Color.FromRgb(105, 112, 130)), _ => null,
+        "nova:quick" => Tile("\uE721", Color.FromRgb(20, 160, 150)), _ => Modules.Find(path)?.Tile,
     };
 
-    static ImageSource Tile(string glyph, Color c)
+    internal static ImageSource Tile(string glyph, Color c)
     {
         var g = new DrawingGroup();
         var light = Color.FromRgb((byte)Math.Min(255, c.R + 45), (byte)Math.Min(255, c.G + 45), (byte)Math.Min(255, c.B + 45));
@@ -227,9 +227,8 @@ public sealed class DockWindow : Window
         switch (s.Path)
         {
             case "nova:start": App.ToggleMenu(); break;
-            case "nova:files": App.OpenFiles(null); break;
             case "nova:quick": App.ToggleQuick(); break;
-            case "nova:settings": App.ShowSettings(); break;
+            case var id when Modules.Find(id) is { } m: m.Open(); break;
             default: if (Directory.Exists(s.Path)) FolderMenu(s.Path).IsOpen = true; else Launch.Open(s.Path); break;
         }
     }

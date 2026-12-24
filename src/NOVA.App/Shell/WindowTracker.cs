@@ -23,38 +23,44 @@ static class WindowTracker
     public static List<RunningApp> Snapshot()
     {
         var apps = new Dictionary<string, RunningApp>(StringComparer.OrdinalIgnoreCase);
-        uint me = (uint)Environment.ProcessId;
         Native.EnumWindows((h, _) =>
         {
-            if (!IsAppWindow(h)) return true;
-            Native.GetWindowThreadProcessId(h, out var pid);
-            if (Native.ProcessPath(pid) is not { } exe) return true;
-            if (pid == me)
-            {
-                // Las de NOVA también van al dock: sin barra de Windows, una minimizada no tendría otra forma de volver.
-                if (!Ui.NovaWindow.Opened.TryGetValue(h, out var own)) return true;
-                if (!apps.TryGetValue(own, out var nova)) apps[own] = nova = new(own, exe, null, own == "nova:settings" ? "Ajustes de NOVA" : "NOVA Files", []);
-                nova.Windows.Add(h); return true;
-            }
-            // Las apps de la Tienda comparten ApplicationFrameHost: solo las distingue su identificador.
-            bool store = Path.GetFileName(exe).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
-            var id = AppId(h);
-            if (store && id is null) return true;
-            // Las empaquetadas con su propio exe solo se pueden volver a abrir por su identificador.
-            if (!store && exe.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) && PackagedId(pid) is { } packaged) { store = true; id = packaged; }
-            var launch = store ? @"shell:AppsFolder\" + id : exe;
-            if (!apps.TryGetValue(launch, out var app)) apps[launch] = app = new(launch, exe, id, store ? NameOf(launch) : NameOf(exe), []);
+            if (!IsAppWindow(h) || Identify(h) is not { } a) return true;
+            if (!apps.TryGetValue(a.Launch, out var app)) apps[a.Launch] = app = new(a.Launch, a.Exe, a.Id, Modules.Find(a.Launch)?.Name ?? NameOf(a.Launch), []);
             app.Windows.Add(h);
             return true;
         }, 0);
         return [.. apps.Values];
     }
 
-    static bool IsAppWindow(nint h)
+    /// <summary>De qué aplicación es una ventana y con qué se vuelve a abrir.</summary>
+    public static (string Launch, string Exe, string? Id)? Identify(nint h)
+    {
+        Native.GetWindowThreadProcessId(h, out var pid);
+        if (Native.ProcessPath(pid) is not { } exe) return null;
+        // Las de NOVA también van al dock: sin barra de Windows, una minimizada no tendría otra forma de volver.
+        if (pid == Environment.ProcessId) return Ui.NovaWindow.Opened.TryGetValue(h, out var own) ? (own, exe, null) : null;
+        // Las apps de la Tienda comparten ApplicationFrameHost: solo las distingue su identificador.
+        bool store = Path.GetFileName(exe).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+        var id = AppId(h);
+        if (store && id is null) return null;
+        // Las empaquetadas con su propio exe solo se pueden volver a abrir por su identificador.
+        if (!store && exe.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) && PackagedId(pid) is { } packaged) { store = true; id = packaged; }
+        return (store ? @"shell:AppsFolder\" + id : exe, exe, id);
+    }
+
+    /// <summary>Las ventanas de aplicaciones, de la que está más arriba a la de más abajo.</summary>
+    public static List<nint> InOrder() { var list = new List<nint>(); Native.EnumWindows((h, _) => { if (IsAppWindow(h)) list.Add(h); return true; }, 0); return list; }
+
+    public static bool IsAppWindow(nint h)
     {
         if (!Native.IsWindowVisible(h) || Native.GetWindowTextLength(h) == 0) return false;
         long ex = Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE);
         if ((ex & Native.WS_EX_TOOLWINDOW) != 0 || GetWindow(h, 4) != 0 && (ex & Native.WS_EX_APPWINDOW) == 0) return false;
+#if DEBUG
+        // Para probar sin mover las ventanas del usuario.
+        if (Environment.GetEnvironmentVariable("NOVA_ONLY_WINDOWS") is { } only && !Native.Title(h).Contains(only)) return false;
+#endif
         // «Cloaked»: ventana suspendida o de otro escritorio virtual.
         return Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) != 0 || cloaked == 0;
     }
@@ -129,9 +135,8 @@ static class WindowTracker
     public static bool IsFullscreen(nint h, System.Drawing.Rectangle monitor)
     {
         if (h == 0 || IsDesktop(h) || !Native.GetWindowRect(h, out var r)) return false;
-        return r.Left <= monitor.Left && r.Top <= monitor.Top && r.Right >= monitor.Right && r.Bottom >= monitor.Bottom && !Zoomed(h);
+        return r.Left <= monitor.Left && r.Top <= monitor.Top && r.Right >= monitor.Right && r.Bottom >= monitor.Bottom && !IsZoomed(h);
     }
-    [DllImport("user32.dll")] static extern bool IsZoomed(nint h);
-    static bool Zoomed(nint h) => IsZoomed(h);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(nint h);
     public static bool IsDesktop(nint h) => Native.ClassName(h) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
 }

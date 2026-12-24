@@ -138,6 +138,8 @@ public sealed class Workspace
     public string Name { get; set; } = "";
     /// <summary>Procesos (sin .exe) que activan este espacio al abrirse.</summary>
     public List<string> TriggerApps { get; set; } = [];
+    /// <summary>Perfil de ventanas que se coloca al activarlo; vacío: ninguno.</summary>
+    public string Windows { get; set; } = "";
     public Look Look { get; set; } = new();
 }
 
@@ -197,6 +199,7 @@ public sealed class Settings
     public int PomodoroMinutes { get; set; } = 25;
     public FilesSettings Files { get; set; } = new();
     public NoticeSettings Notices { get; set; } = new();
+    public WindowSettings Windows { get; set; } = new();
     public Look Look { get; set; } = new();
     public List<Workspace> Workspaces { get; set; } = [];
     public List<OrganizeRule> Rules { get; set; } = [];

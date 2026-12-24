@@ -138,8 +138,10 @@ public sealed class QuickWindow : Window
     static IEnumerable<(string Name, string Sub, string Glyph, string Words, Action Run)> Commands()
     {
         void Ui(Action a) => Application.Current.Dispatcher.BeginInvoke(a);
-        yield return ("Abrir NOVA Files", "Explorador de archivos", "\uE8B7", "explorador archivos files", () => App.OpenFiles(null));
-        yield return ("Ajustes de NOVA", "Apariencia, dock, widgets…", "\uE713", "configuracion settings opciones", () => App.ShowSettings());
+        foreach (var m in Modules.All) yield return (m.Name, m.About, m.Glyph, m.Words, () => Ui(m.Open));
+        foreach (var l in App.Settings.Windows.All) yield return ($"Repartir ventanas: {l.Name}", "En el monitor del ratón", "\uE737", "diseno layout " + Fuzzy.Fold(l.Name), () => Ui(() => { var c = System.Windows.Forms.Cursor.Position; _ = Nova.App.Arrange.WindowManager.ArrangeAsync(Displays.At(c), l); }));
+        foreach (var p in App.Settings.Windows.Profiles) yield return ($"Colocar ventanas: {p.Name}", "Perfil de NOVA Ventanas", "\uE737", "perfil " + Fuzzy.Fold(p.Name), () => Ui(() => _ = Nova.App.Arrange.WindowManager.Apply(p)));
+        yield return ("Dejar las ventanas como estaban", "Deshace la última colocación", "\uE7A7", "deshacer ventanas undo", () => Ui(() => _ = Nova.App.Arrange.WindowManager.UndoAsync()));
         yield return ("Ordenar el escritorio", "Agrupa los archivos sueltos en carpetas", "\uE8CB", "organizar limpiar desktop", () => new Tools.OrganizeWindow(null, KnownFolders.All[0].Path).ShowDialog());
         yield return ("Ordenar Descargas", "Agrupa los archivos sueltos en carpetas", "\uE896", "organizar limpiar downloads", () => new Tools.OrganizeWindow(null, KnownFolders.Downloads).ShowDialog());
         yield return ("Mostrar u ocultar iconos del escritorio", "NOVA", "\uE7F4", "iconos escritorio", () => { App.Settings.Look.HideDesktopIcons = !DesktopShell.IconsHidden; App.SaveSettings(); App.ApplyDesktop(); });

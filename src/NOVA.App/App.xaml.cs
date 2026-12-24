@@ -42,8 +42,8 @@ public partial class App : Application
         Hub.DisplayChanged += () => ScreensChanged(true);
         Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => { ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }); };
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) ) ScreensChanged(false); };
-        CreateTray(); RegisterHotkeys(null); WatchDownloads();
-        triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => CheckTriggers(), Dispatcher);
+        CreateTray(); RegisterHotkeys(null); WatchDownloads(); Arrange.WindowManager.Start();
+        triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { CheckTriggers(); Arrange.WindowManager.Remember(Native.GetForegroundWindow()); }, Dispatcher);
         _ = Task.Run(CleanTemp);
         SessionEnding += (_, _) => FlushSettings();
 
@@ -134,6 +134,7 @@ public partial class App : Application
         StoreActiveLook();
         Settings.ActiveWorkspace = name; Settings.Look = SettingsStore.Clone(next.Look);
         SaveSettings(); ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); CreateTrayMenu();
+        if (Settings.Windows.Profiles.FirstOrDefault(p => p.Name == next.Windows) is { } profile) _ = Arrange.WindowManager.Apply(profile);
     }
 
     static string? beforeTrigger;
@@ -171,8 +172,8 @@ public partial class App : Application
 
     // ---------- Ventanas ----------
 
-    /// <summary>Lo que se pide al ejecutar NOVA.exe: una ruta, --settings, --menu, --center, --notices, --background o nada.</summary>
-    internal static void OpenArgument(string argument) { if (argument == "--settings") ShowSettings(); else if (argument == "--menu") ToggleMenu(); else if (argument == "--center") ToggleCenter(); else if (argument == "--notices") ToggleNotices(); else if (argument != "--background") OpenFiles(argument.Length > 0 ? argument : null); }
+    /// <summary>Lo que se pide al ejecutar NOVA.exe: una ruta, --settings, --menu, --center, --notices, --background, un módulo (--windows…) o nada.</summary>
+    internal static void OpenArgument(string argument) { if (argument.StartsWith("--") && Modules.Find("nova:" + argument[2..]) is { } m) m.Open(); else if (argument == "--menu") ToggleMenu(); else if (argument == "--center") ToggleCenter(); else if (argument == "--notices") ToggleNotices(); else if (argument != "--background") OpenFiles(argument.Length > 0 ? argument : null); }
 
     public static void OpenFiles(string? path)
     {
@@ -180,6 +181,8 @@ public partial class App : Application
         if (w is null) { w = new FilesWindow(path); w.Show(); } else if (path is not null) w.AddTab(path);
         Front(w);
     }
+    /// <summary>Trae al frente la ventana de ese tipo, o la crea si no está abierta.</summary>
+    public static T ShowOne<T>(Func<T> make) where T : Window { var w = Current.Windows.OfType<T>().FirstOrDefault(); if (w is null) { w = make(); w.Show(); } Front(w); return w; }
     static void Front(Window w) { w.Activate(); WindowTracker.Focus(new System.Windows.Interop.WindowInteropHelper(w).Handle); }
     public static void ShowSettings(string page = "Escritorio")
     {
@@ -203,6 +206,7 @@ public partial class App : Application
         var bad = new List<string>();
         if (!Hub.SetHotkey(1, Settings.Hotkey, () => ToggleQuick())) bad.Add(Settings.Hotkey);
         if (!Hub.SetHotkey(2, Settings.FilesHotkey, () => OpenFiles(null))) bad.Add(Settings.FilesHotkey);
+        if (!Hub.SetHotkey(3, Settings.Windows.Hotkey, Arrange.LayoutPicker.Toggle)) bad.Add(Settings.Windows.Hotkey);
         if (bad.Count == 0) return;
         var text = $"{string.Join(" y ", bad)} no está disponible: no es válido o ya lo usa otro programa. Elige otro en Ajustes.";
         if (owner is not null) Dialogs.Error(owner, "Atajo no disponible", text); else Notify("Atajo no disponible", text, () => ShowSettings("Lanzador"));

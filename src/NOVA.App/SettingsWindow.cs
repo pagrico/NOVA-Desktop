@@ -25,7 +25,7 @@ public sealed class SettingsWindow : NovaWindow
     public SettingsWindow() : base("Ajustes de NOVA", 980, 700)
     {
         Icon = App.IconImage;
-        pages = [("Escritorio", "\uE7F4", DesktopPage), ("Apariencia", "\uE790", LookPage), ("Fondos", "\uEB9F", WallpaperPage), ("Dock", "\uE75B", DockPage), ("Widgets", "\uE71D", WidgetPage), ("Espacios", "\uE821", SpacesPage), ("Explorador", "\uE8B7", FilesPage), ("Lanzador", "\uE721", QuickPage), ("Notificaciones", "\uEA8F", NoticePage), ("Automatizar", "\uE945", AutoPage), ("Actualizar", "\uE895", UpdatePage)];
+        pages = [("Escritorio", "\uE7F4", DesktopPage), ("Apariencia", "\uE790", LookPage), ("Fondos", "\uEB9F", WallpaperPage), ("Dock", "\uE75B", DockPage), ("Widgets", "\uE71D", WidgetPage), ("Espacios", "\uE821", SpacesPage), ("Ventanas", "\uE737", WindowsPage), ("Explorador", "\uE8B7", FilesPage), ("Lanzador", "\uE721", QuickPage), ("Notificaciones", "\uEA8F", NoticePage), ("Automatizar", "\uE945", AutoPage), ("Actualizar", "\uE895", UpdatePage)];
         var body = new DockPanel(); DockPanel.SetDock(nav, Dock.Left); body.Children.Add(nav); body.Children.Add(page);
         Content = body;
         Open("Escritorio");
@@ -249,11 +249,17 @@ public sealed class SettingsWindow : NovaWindow
         foreach (var w in S.Workspaces.ToList())
         {
             bool on = w.Name == S.ActiveWorkspace; var apps = new TextBox { Text = string.Join(", ", w.TriggerApps), Tag = "Activar al abrir: steam, photoshop…", Margin = new(0, 10, 0, 0) }; AutomationProperties.SetName(apps, $"Aplicaciones que activan {w.Name}");
-            apps.LostKeyboardFocus += (_, _) => { w.TriggerApps = [.. apps.Text.Split([',', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a)]; Apply(false); };
+            apps.LostKeyboardFocus += (_, _) => { w.TriggerApps = Programs(apps.Text); Apply(false); };
             var name = Make.Row(10, new Border { Width = 14, Height = 14, CornerRadius = new(7), Background = new SolidColorBrush(Theme.Parse((on ? L : w.Look).Accent)) }, Make.Text(w.Name, 15, bold: true), Make.Text($"{w.Look.Theme} · {w.Look.Widgets.Count(x => x.Enabled) switch { 0 => "sin widgets", 1 => "1 widget", var n => n + " widgets" }}", 12, dim: true));
             var actions = Make.Row(4, on ? Make.Text("Activo", 12.5, dim: true) : Make.Button("Activar", () => { App.SwitchWorkspace(w.Name); Refresh(); }), Make.Icon("\uE8AC", $"Renombrar {w.Name}", () => { if (Dialogs.Prompt(this, "Renombrar", "Nombre del espacio:", w.Name) is { } n && S.Workspaces.All(x => x.Name != n)) { if (on) S.ActiveWorkspace = n; w.Name = n; Apply(false); Refresh(); } }, 13),
                 on ? new Grid() : Make.Icon("\uE74D", $"Eliminar {w.Name}", () => { if (Dialogs.Confirm(this, "Eliminar espacio", $"Se eliminará «{w.Name}». Tus archivos y aplicaciones no se tocan.", "Eliminar")) { S.Workspaces.Remove(w); Apply(false); Refresh(); } }, 13));
-            items.Add(Make.Card(Make.Column(0, Make.Sides(name, actions), apps)));
+            var card = Make.Column(0, Make.Sides(name, actions), apps);
+            if (S.Windows.Profiles.Count > 0)
+            {
+                var names = S.Windows.Profiles.Select(p => p.Name).ToList(); var pick = new ComboBox { ItemsSource = names.Prepend("No mover las ventanas").ToList(), SelectedIndex = names.IndexOf(w.Windows) + 1 }; AutomationProperties.SetName(pick, $"Ventanas al activar {w.Name}");
+                pick.SelectionChanged += (_, _) => { w.Windows = pick.SelectedIndex > 0 ? names[pick.SelectedIndex - 1] : ""; Apply(false); }; var row = Make.Sides(Make.Text("Ventanas al activarlo", 12.5, dim: true), pick); row.Margin = new(0, 10, 0, 0); card.Children.Add(row);
+            }
+            items.Add(Make.Card(card));
         }
         items.Add(Make.Button("Guardar el aspecto actual como espacio nuevo…", () =>
         {
@@ -264,6 +270,22 @@ public sealed class SettingsWindow : NovaWindow
         ((FrameworkElement)items[^1]).HorizontalAlignment = HorizontalAlignment.Left;
         return Page("Espacios de trabajo", "Cada espacio recuerda su tema, fondo, dock y widgets. Los cambios que hagas se guardan en el espacio activo.", [.. items]);
     }
+
+    UIElement WindowsPage()
+    {
+        var w = S.Windows;
+        return Page("Ventanas", "Reparte las ventanas en zonas. Windows sigue funcionando igual: NOVA solo mueve algo cuando se lo pides.",
+            ActionRow("Diseños y perfiles", "El mapa de tus monitores, los diseños para repartir ventanas y los perfiles guardados.", "Abrir", () => Modules.Find("nova:windows")!.Open()),
+            TextRow("Atajo para colocar la ventana en uso", "Enseña los diseños; pulsa una zona o su número. En blanco para desactivarlo.", w.Hotkey, "Win+Shift+Z", v => { w.Hotkey = v; App.RegisterHotkeys(this); }, 150),
+            Toggle("Zonas al arrastrar con Mayús", "Mantén Mayús mientras mueves una ventana y suéltala en una zona.", w.DragZones, v => w.DragZones = v, false),
+            Range("Separación entre ventanas", null, 0, 40, w.Gap, v => $"{v:0} px", v => w.Gap = (int)v, desktop: false),
+            Toggle("Recordar dónde dejo cada aplicación", "Al volver a abrirla sale en el mismo sitio y con el mismo tamaño. Solo se guarda en este equipo.", w.Remember, v => { w.Remember = v; if (!v) w.Places.Clear(); Dispatcher.BeginInvoke(Refresh); }, false),
+            w.Remember ? ActionRow("Olvidar los sitios", w.Places.Count == 1 ? "1 aplicación recordada." : $"{w.Places.Count} aplicaciones recordadas.", "Olvidar", () => { w.Places.Clear(); Apply(false); Refresh(); }) : new Grid(),
+            TextRow("No mover nunca", "Programas que NOVA no debe colocar solo, separados por comas.", string.Join(", ", w.Ignored), "obs64, photoshop", v => w.Ignored = Programs(v)));
+    }
+
+    /// <summary>«steam, Photoshop.exe» → nombres de programa sin extensión.</summary>
+    static List<string> Programs(string text) => [.. text.Split([',', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a)];
 
     UIElement FilesPage() => Page("Explorador", "NOVA Files funciona junto al Explorador de Windows; no lo sustituye.",
         TextRow("Atajo para abrirlo", "En blanco para desactivarlo.", S.FilesHotkey, "Win+Shift+E", v => { S.FilesHotkey = v; App.RegisterHotkeys(this); }, 150),

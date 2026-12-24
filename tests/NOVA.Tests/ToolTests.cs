@@ -45,6 +45,12 @@ public class ToolTests
     [Theory] [InlineData("Euro Truck Simulator 2", "TRUCK eu", true)] [InlineData("Pokémon", "poke", true)] [InlineData("Far Cry 4", "far 5", false)] [InlineData("Steam", "  ", true)]
     public void Busca_por_palabras_sueltas(string name, string query, bool found) => Assert.Equal(found, Nova.Core.Quick.Fuzzy.HasWords(name, query));
 
+    [Theory, InlineData("Photoshop", "potoshop", true), InlineData("Google Chrome", "chorme", true), InlineData("Spotify", "spotfy", true), InlineData("Visual Studio Code", "studoi", true), InlineData("Calculadora", "calculaodra", true), InlineData("Spotify", "steam", false), InlineData("Discord", "disc", true), InlineData("Paint", "pxxnt", false), InlineData("Bloc", "blo", false)]
+    public void Perdona_erratas(string name, string query, bool found) => Assert.Equal(found, Nova.Core.Quick.Fuzzy.Typo(Nova.Core.Quick.Fuzzy.Fold(name), query) > 0);
+
+    [Fact]
+    public void Encuentra_palabras_en_otro_orden_por_debajo_de_lo_exacto() { Assert.Equal(290, Nova.Core.Quick.Fuzzy.Score("informe anual 2025.pdf", "2025 informe")); Assert.Equal(0, Nova.Core.Quick.Fuzzy.Score("informe anual", "informe zz")); }
+
     [Fact]
     public void Fuzzy_ranks_as_expected()
     {

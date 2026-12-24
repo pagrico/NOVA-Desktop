@@ -200,6 +200,7 @@ public sealed class Settings
     public FilesSettings Files { get; set; } = new();
     public NoticeSettings Notices { get; set; } = new();
     public WindowSettings Windows { get; set; } = new();
+    public SearchSettings Search { get; set; } = new();
     public Look Look { get; set; } = new();
     public List<Workspace> Workspaces { get; set; } = [];
     public List<OrganizeRule> Rules { get; set; } = [];
@@ -252,4 +253,15 @@ public static class SettingsStore
         if (File.Exists(path)) File.Replace(tmp, path, path + ".bak");
         else File.Move(tmp, path);
     }
+}
+
+public sealed class SearchSettings
+{
+    /// <summary>Ruta, aplicación o «cmd:nombre» de lo marcado como favorito.</summary>
+    public List<string> Favorites { get; set; } = [];
+    public List<string> Recent { get; set; } = [];
+    public bool KeepRecent { get; set; } = true;
+    /// <summary>Mezclar el historial del portapapeles con el resto. Apagado: solo sale en su categoría.</summary>
+    public bool Clipboard { get; set; }
+    public bool Web { get; set; } = true;
 }

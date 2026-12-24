@@ -16,17 +16,16 @@ using Nova.Core.Quick;
 
 namespace Nova.App.Quick;
 
-/// <summary>Lanzador: aplicaciones, archivos, cálculos, web, portapapeles y acciones de NOVA y de Windows. Con la tecla Windows es también el menú de inicio.</summary>
+/// <summary>Buscador: enseña lo que encuentra <see cref="Finder"/>. Con la tecla Windows es también el menú de inicio.</summary>
 public sealed class QuickWindow : Window
 {
-    sealed record Result(string Title, string Subtitle, string Glyph, int Score, Action Run, string? Key = null, string? IconPath = null, string? FilePath = null, Clip? Clip = null);
-
     readonly TextBox box = new() { FontSize = 20, Background = Brushes.Transparent, BorderThickness = new(0), Padding = new(0), Tag = "Busca aplicaciones, archivos, o escribe un cálculo…" };
     readonly ListBox list = new() { MaxHeight = 440, Margin = new(8, 0, 8, 8), Focusable = false };
     readonly TextBlock hint = Make.Text("", 11.5, dim: true);
     readonly Border line = new() { Height = 1 };
-    List<Result> results = [];
-    int version;
+    readonly StackPanel chips = new() { Orientation = Orientation.Horizontal, Margin = new(16, 0, 16, 10) };
+    string mode = ""; int version;
+    Result? Current => (list.SelectedItem as ListBoxItem)?.Tag as Result;
     readonly StartHome home; readonly Grid body = new();
     /// <summary>Abierto como menú de inicio (abajo, con portada) en vez de como lanzador.</summary>
     public bool IsMenu { get; private set; }
@@ -39,9 +38,9 @@ public sealed class QuickWindow : Window
         var icon = Make.Glyph("\uE721", 18, "Accent"); icon.Margin = new(0, 0, 14, 0); DockPanel.SetDock(icon, Dock.Left);
         var top = new DockPanel { Margin = new(22, 18, 22, 18), Children = { icon, box } };
         line.Res(Border.BackgroundProperty, "Line"); line.Margin = new(0, 0, 0, 8);
-        hint.Margin = new(22, 0, 22, 12); hint.Text = "Intro abrir   ·   Ctrl+Intro ver carpeta   ·   app  file  folder  web  calc  system  clip";
+        hint.Margin = new(22, 0, 22, 12); hint.Text = "Intro abrir   ·   Ctrl+Intro ver carpeta   ·   Ctrl+K más acciones   ·   Tab cambia de categoría";
         home = new(Hide); body.Children.Add(list); body.Children.Add(home);
-        var plate = new Border { Margin = new(24), BorderThickness = new(1), CornerRadius = new(18), Child = Make.Column(0, top, line, body, hint), Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
+        var plate = new Border { Margin = new(24), BorderThickness = new(1), CornerRadius = new(18), Child = Make.Column(0, top, chips, line, body, hint), Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
         Content = plate;
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
         box.TextChanged += (_, _) => _ = UpdateAsync();
@@ -51,8 +50,8 @@ public sealed class QuickWindow : Window
         // Escribir con el foco en un icono de la portada busca igualmente.
         PreviewTextInput += (_, e) => { if (box.IsKeyboardFocused || string.IsNullOrWhiteSpace(e.Text) || char.IsControl(e.Text[0])) return; box.Focus(); box.AppendText(e.Text); box.CaretIndex = box.Text.Length; e.Handled = true; };
         list.ContextMenu = new();
-        list.ContextMenuOpening += (_, e) => { e.Handled = true; if (list.SelectedIndex >= 0 && results[list.SelectedIndex] is { IconPath: { } p, FilePath: null } r) StartHome.Menu(p, r.Title, Hide, null).IsOpen = true; };
-        list.PreviewMouseLeftButtonUp += (_, e) => { if (ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) is not null) Run(false); }; // no al soltar la barra de desplazamiento
+        list.ContextMenuOpening += (_, e) => { e.Handled = true; if (ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) is ListBoxItem { Tag: Result } i) { list.SelectedItem = i; Actions(null); } };
+        list.PreviewMouseLeftButtonUp += (_, e) => { if (ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) is ListBoxItem { Tag: Result }) Run(false); }; // no al soltar la barra de desplazamiento
     }
 
     public void Toggle(string text = "", bool menu = false)
@@ -60,7 +59,7 @@ public sealed class QuickWindow : Window
         if (IsVisible) { Hide(); return; }
         IsMenu = menu; hint.Visibility = menu ? Visibility.Collapsed : Visibility.Visible;
         _ = Index.RefreshAsync(); if (menu) home.Refresh();
-        box.Text = text; box.CaretIndex = text.Length;
+        mode = ""; box.Text = text; box.CaretIndex = text.Length; DrawChips();
         var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         var h = new WindowInteropHelper(this).EnsureHandle(); Native.Cloak(h, true); Show();
         Native.MoveToMonitor(h, screen); double tall = Math.Clamp(screen.Height / VisualTreeHelper.GetDpi(this).DpiScaleX - 220, 320, 650);
@@ -78,90 +77,40 @@ public sealed class QuickWindow : Window
     {
         bool front = IsMenu && box.Text.Trim().Length == 0;
         home.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
-        list.Visibility = !front && results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        line.Visibility = front || results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        chips.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
+        list.Visibility = !front && list.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        line.Visibility = front || list.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- Resultados ----------
 
+    void DrawChips()
+    {
+        chips.Children.Clear();
+        foreach (var (m, name) in Finder.Modes)
+        {
+            var b = Make.Button(name, () => { SetMode(m); box.Focus(); }, m == mode ? "Soft" : ""); b.Padding = new(9, 4, 9, 5); b.FontSize = 12; b.IsTabStop = false; b.Focusable = false; b.Res(ForegroundProperty, m == mode ? "Text" : "Dim"); chips.Children.Add(b);
+        }
+    }
+    void SetMode(string m) { mode = m; DrawChips(); _ = UpdateAsync(); }
+
     async Task UpdateAsync()
     {
-        int mine = ++version; var text = box.Text.Trim();
-        if (IsMenu && text.Length == 0) { results = []; list.Items.Clear(); ShowBody(); return; } // se ve la portada, no la lista
-        var usage = App.Settings.Usage; var clips = ClipboardHistory.Items.ToList(); var copy = new Dictionary<string, int>(usage);
-        var found = await Task.Run(() => Search(text, copy, clips));
+        // «file informe» elige la categoría sin tocar el ratón.
+        int space = box.Text.IndexOf(' '); if (mode.Length == 0 && space > 0 && Finder.Modes.Any(m => m.Mode == box.Text[..space].ToLowerInvariant())) { var rest = box.Text[(space + 1)..]; mode = box.Text[..space].ToLowerInvariant(); DrawChips(); box.Text = rest; box.CaretIndex = rest.Length; return; }
+        int mine = ++version; var text = box.Text.Trim(); var m = mode;
+        if (IsMenu && text.Length == 0 && m.Length == 0) { list.Items.Clear(); ShowBody(); return; } // se ve la portada, no la lista
+        var now = Finder.Now(); var found = await Task.Run(() => Finder.Search(text, m, now));
         if (mine != version) return; // ya se ha escrito otra letra
-        results = found; list.Items.Clear();
-        foreach (var r in results) { var item = new ListBoxItem { Content = Row(r) }; AutomationProperties.SetName(item, $"{r.Title}, {r.Subtitle}"); list.Items.Add(item); }
-        if (list.Items.Count > 0) list.SelectedIndex = 0;
+        list.Items.Clear(); Kind? last = null;
+        foreach (var r in found)
+        {
+            if (r.Kind != last) { last = r.Kind; var t = Make.Text(Finder.Title(r.Kind), 11.5, dim: true, bold: true); t.Margin = new(6, list.Items.Count == 0 ? 0 : 6, 0, 0); list.Items.Add(new ListBoxItem { Content = t, IsEnabled = false, Focusable = false }); }
+            var item = new ListBoxItem { Content = Row(r), Tag = r }; AutomationProperties.SetName(item, $"{r.Title}, {r.Subtitle}"); list.Items.Add(item);
+        }
+        if (found.Count > 0) { list.SelectedIndex = 1; list.ScrollIntoView(list.Items[0]); }
+        else if (text.Length > 0 || m.Length > 0) list.Items.Add(new ListBoxItem { IsEnabled = false, Content = Make.Text(m == "clip" && !App.Settings.ClipboardHistory ? "El historial del portapapeles está apagado. Se enciende en Ajustes." : text.Length == 0 ? "Escribe para buscar." : $"Nada coincide con «{text}».", 13, dim: true) });
         ShowBody();
-    }
-
-    static readonly string[] Modes = ["app", "file", "folder", "web", "calc", "system", "clip"];
-
-    static List<Result> Search(string text, Dictionary<string, int> usage, List<Clip> clips)
-    {
-        string mode = "", q = text; int space = text.IndexOf(' ');
-        if (space > 0 && Modes.Contains(text[..space].ToLowerInvariant())) { mode = text[..space].ToLowerInvariant(); q = text[(space + 1)..].Trim(); } else if (text.ToLowerInvariant() is "clip" or "system") { mode = text.ToLowerInvariant(); q = ""; }
-        var f = Fuzzy.Fold(q); var all = new List<Result>();
-        bool In(string m) => mode.Length == 0 || mode == m;
-        int Boost(string? key) => key is not null && usage.TryGetValue(key, out var n) ? Math.Min(250, 40 + n * 12) : 0;
-
-        if (In("calc") && Calculator.TryEvaluate(q, out var value) && (mode == "calc" || q.AsSpan().IndexOfAny("+-*/^%(×÷") >= 0))
-        { var s = value.ToString("#,0.##########", System.Globalization.CultureInfo.CurrentCulture); all.Add(new(s, "Intro copia el resultado", "\uE8EF", 5000, () => ClipboardHistory.Put(new(value.ToString("0.##########", System.Globalization.CultureInfo.CurrentCulture), null, null, DateTime.Now)))); }
-        if (mode == "clip")
-            all.AddRange(clips.Where(c => q.Length == 0 || c.Text.Contains(q, StringComparison.OrdinalIgnoreCase)).OrderByDescending(c => c.Pinned).Take(40).Select((c, i) => new Result(c.Text.Length > 160 ? c.Text[..160] : c.Text, (c.Pinned ? "Fijado · " : "") + $"{c.When:HH:mm} · Intro pega · Ctrl+S fija · Supr borra", c.Image is not null ? "\uEB9F" : c.Files is not null ? "\uE8B7" : "\uE8C8", 4000 - i, () => Paste(c), Clip: c)));
-        if (In("app"))
-            foreach (var a in Index.Apps) { int s = Fuzzy.Score(a.Folded, f); if (q.Length == 0) s = Boost(a.Path) > 0 ? 1 : 0; if (s > 0) all.Add(new(a.Name, "Aplicación", "\uE7C3", s + 60 + Boost(a.Path), () => Launch.Open(a.Path), a.Path, IconPath: a.Path)); }
-        if (In("system")) foreach (var (name, sub, glyph, words, run) in Commands()) { int s = q.Length == 0 ? mode == "system" ? 1 : 0 : Math.Max(Fuzzy.Score(Fuzzy.Fold(name), f), Fuzzy.Score(words, f) - 60); if (s > 0) all.Add(new(name, sub, glyph, s + Boost("cmd:" + name), run, "cmd:" + name)); }
-        if ((In("file") || mode == "folder") && f.Length >= 2)
-        {
-            var files = new List<Result>();
-            foreach (var e in Index.Files)
-            {
-                if (mode == "folder" && !e.IsFolder || mode == "file" && e.IsFolder) continue;
-                int s = Fuzzy.Score(e.Folded, f); if (s < 200) continue;
-                var path = Path.Combine(e.Folder, e.Name);
-                files.Add(new(e.Name, e.Folder, e.IsFolder ? "\uE8B7" : "\uE8A5", s - 90 + Boost(path), () => { if (e.IsFolder) App.OpenFiles(path); else { App.RememberRecent(path); Launch.Open(path); } }, path, IconPath: e.IsFolder ? null : path, FilePath: path));
-            }
-            all.AddRange(files.OrderByDescending(r => r.Score).Take(mode.Length == 0 ? 12 : 40));
-        }
-        if (q.Length > 0 && In("web"))
-        {
-            bool url = Uri.TryCreate(q.Contains("://") ? q : "https://" + q, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u!.Host.Contains('.') && !q.Contains(' ') && u.Host.Split('.')[^1].Length >= 2 && u.Host.Split('.')[^1].All(char.IsLetter);
-            if (url) all.Add(new($"Abrir {u!.Host}", u.AbsoluteUri, "\uE774", mode == "web" ? 3000 : 420, () => Launch.Open(u.AbsoluteUri)));
-            all.Add(new($"Buscar «{q}» en la web", "Se abre en tu navegador", "\uE721", 5, () => Launch.Open("https://www.google.com/search?q=" + Uri.EscapeDataString(q))));
-        }
-        return [.. all.OrderByDescending(r => r.Score).Take(mode is "clip" or "file" or "folder" ? 40 : 14)];
-    }
-
-    static IEnumerable<(string Name, string Sub, string Glyph, string Words, Action Run)> Commands()
-    {
-        void Ui(Action a) => Application.Current.Dispatcher.BeginInvoke(a);
-        foreach (var m in Modules.All) yield return (m.Name, m.About, m.Glyph, m.Words, () => Ui(m.Open));
-        foreach (var l in App.Settings.Windows.All) yield return ($"Repartir ventanas: {l.Name}", "En el monitor del ratón", "\uE737", "diseno layout " + Fuzzy.Fold(l.Name), () => Ui(() => { var c = System.Windows.Forms.Cursor.Position; _ = Nova.App.Arrange.WindowManager.ArrangeAsync(Displays.At(c), l); }));
-        foreach (var p in App.Settings.Windows.Profiles) yield return ($"Colocar ventanas: {p.Name}", "Perfil de NOVA Ventanas", "\uE737", "perfil " + Fuzzy.Fold(p.Name), () => Ui(() => _ = Nova.App.Arrange.WindowManager.Apply(p)));
-        yield return ("Dejar las ventanas como estaban", "Deshace la última colocación", "\uE7A7", "deshacer ventanas undo", () => Ui(() => _ = Nova.App.Arrange.WindowManager.UndoAsync()));
-        yield return ("Ordenar el escritorio", "Agrupa los archivos sueltos en carpetas", "\uE8CB", "organizar limpiar desktop", () => new Tools.OrganizeWindow(null, KnownFolders.All[0].Path).ShowDialog());
-        yield return ("Ordenar Descargas", "Agrupa los archivos sueltos en carpetas", "\uE896", "organizar limpiar downloads", () => new Tools.OrganizeWindow(null, KnownFolders.Downloads).ShowDialog());
-        yield return ("Mostrar u ocultar iconos del escritorio", "NOVA", "\uE7F4", "iconos escritorio", () => { App.Settings.Look.HideDesktopIcons = !DesktopShell.IconsHidden; App.SaveSettings(); App.ApplyDesktop(); });
-        yield return ("Siguiente fondo", "Cambia el fondo de pantalla", "\uEB9F", "wallpaper fondo", () => Wallpapers.Next());
-        yield return ("Historial del portapapeles", "Lo último que has copiado", "\uE8C8", "clipboard copiar", () => Ui(() => App.ToggleQuick("clip ")));
-        foreach (var w in App.Settings.Workspaces) yield return ($"Espacio {w.Name}", "Cambiar de espacio de trabajo", "\uE821", "perfil workspace " + Fuzzy.Fold(w.Name), () => App.SwitchWorkspace(w.Name));
-        foreach (var p in Power.All) yield return (p.Name, "Windows", p.Glyph, p.Words, p.Run);
-        yield return ("Centro de control", "Audio, Bluetooth, brillo y segundo plano", "\uE9E9", "volumen brillo bandeja iconos", () => Ui(App.ToggleCenter));
-        yield return ("Mostrar la barra de Windows un momento", "Vuelve a ocultarse a los 20 segundos", "\uE75B", "taskbar barra de tareas bandeja", Taskbar.Peek);
-        yield return ("Administrador de tareas", "Windows", "\uE9D9", "task manager procesos", () => Launch.Open("taskmgr.exe"));
-        yield return ("Configuración de Windows", "Windows", "\uE713", "settings ajustes", () => Launch.Open("ms-settings:"));
-        yield return ("Pantalla", "Configuración de Windows", "\uE7F4", "monitor resolucion display", () => Launch.Open("ms-settings:display"));
-        yield return ("Sonido", "Configuración de Windows", "\uE767", "audio volumen", () => Launch.Open("ms-settings:sound"));
-        yield return ("Bluetooth", "Configuración de Windows", "\uE702", "dispositivos", () => Launch.Open("ms-settings:bluetooth"));
-        yield return ("Red e Internet", "Configuración de Windows", "\uE968", "wifi network", () => Launch.Open("ms-settings:network"));
-        yield return ("Aplicaciones instaladas", "Configuración de Windows", "\uE71D", "desinstalar programas", () => Launch.Open("ms-settings:appsfeatures"));
-        yield return ("Windows Update", "Configuración de Windows", "\uE895", "actualizar", () => Launch.Open("ms-settings:windowsupdate"));
-        yield return ("Panel de control", "Windows", "\uE770", "control panel", () => Launch.Open("control.exe"));
-        yield return ("Terminal", "En tu carpeta de usuario", "\uE756", "cmd powershell consola", () => Launch.Terminal(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
-        yield return ("Papelera de reciclaje", "Ver, restaurar o vaciar", "\uE74D", "recycle bin borrados", () => App.OpenFiles(FilePane.BinPath));
     }
 
     static UIElement Row(Result r)
@@ -170,31 +119,51 @@ public sealed class QuickWindow : Window
         if (r.IconPath is not null) { var i = new Image { Width = 28, Height = 28 }; _ = Load(i, r.IconPath); icon = i; } else { icon = Make.Glyph(r.Glyph, 17, "Accent"); icon.Width = 28; }
         icon.Margin = new(6, 2, 14, 2); DockPanel.SetDock(icon, Dock.Left);
         var title = Make.Text(r.Title.ReplaceLineEndings(" "), 14); var sub = Make.Text(r.Subtitle, 11.5, dim: true); sub.Margin = new(0, 1, 0, 0);
-        return new DockPanel { Children = { icon, new StackPanel { Children = { title, sub }, VerticalAlignment = VerticalAlignment.Center } } };
+        var row = new DockPanel { Children = { icon } };
+        if (r.Key is not null && r.Kind != Kind.Favorite && App.Settings.Search.Favorites.Contains(r.Key) || r.Clip is { Pinned: true }) { var star = Make.Glyph(r.Clip is null ? "\uE735" : "\uE840", 12, "Dim"); star.Margin = new(8, 0, 6, 0); DockPanel.SetDock(star, Dock.Right); row.Children.Add(star); }
+        row.Children.Add(new StackPanel { Children = { title, sub }, VerticalAlignment = VerticalAlignment.Center }); return row;
         static async Task Load(Image i, string p) => i.Source = await Icons.LoadAsync(p, 64);
     }
 
     // ---------- Acciones ----------
 
-    static void Paste(Clip c)
-    {
-        ClipboardHistory.Put(c);
-        // La ventana anterior recupera el foco al ocultarse el lanzador; entonces se envía Ctrl+V.
-        _ = Task.Delay(120).ContinueWith(_ => Native.Press(0x11, 0x56));
-    }
-
     void Run(bool reveal)
     {
-        if (list.SelectedIndex < 0 || list.SelectedIndex >= results.Count) return;
-        var r = results[list.SelectedIndex];
-        Hide();
-        if (r.Key is not null) { App.Settings.Usage[r.Key] = App.Settings.Usage.GetValueOrDefault(r.Key) + 1; App.SaveSettings(); }
+        if (Current is not { } r) return;
+        Hide(); Remember(r);
         if (reveal && r.FilePath is not null) App.OpenFiles(r.FilePath); else r.Run();
+    }
+
+    static void Remember(Result r)
+    {
+        if (r.Key is null) return;
+        App.Settings.Usage[r.Key] = App.Settings.Usage.GetValueOrDefault(r.Key) + 1;
+        if (App.Settings.Search.KeepRecent) { var l = App.Settings.Search.Recent; l.Remove(r.Key); l.Insert(0, r.Key); if (l.Count > 20) l.RemoveRange(20, l.Count - 20); }
+        App.SaveSettings();
+    }
+
+    /// <summary>Todo lo que se puede hacer con el resultado elegido.</summary>
+    /// <param name="at">Junto a qué se abre; null: junto al ratón.</param>
+    void Actions(UIElement? at)
+    {
+        if (Current is not { } r) return;
+        MenuItem Do(string text, string glyph, Action run, string gesture = "") => Make.Item(text, () => { Hide(); run(); }, glyph, gesture);
+        var s = App.Settings.Search; bool favorite = r.Key is not null && s.Favorites.Contains(r.Key);
+        var star = r.Key is null ? null : Make.Item(favorite ? "Quitar de favoritos" : "Añadir a favoritos", () => { if (!s.Favorites.Remove(r.Key)) s.Favorites.Add(r.Key); App.SaveSettings(); _ = UpdateAsync(); }, favorite ? "\uE8D9" : "\uE734", "Ctrl+D");
+        var forget = r.Kind is Kind.Recent or Kind.Usual ? Make.Item("Quitar de esta lista", () => { s.Recent.Remove(r.Key!); App.Settings.Usage.Remove(r.Key!); App.SaveSettings(); _ = UpdateAsync(); }, "\uE711") : null;
+        bool folder = r.FilePath is not null && r.IconPath is null; ContextMenu menu;
+        if (r.Clip is { } c) menu = Make.Menu(Do("Pegar", "\uE77F", r.Run, "Intro"), Do("Copiar", "\uE8C8", () => ClipboardHistory.Put(c)), new Separator(), Make.Item(c.Pinned ? "Dejar de fijar" : "Fijar", () => { c.Pinned ^= true; _ = UpdateAsync(); }, "\uE718", "Ctrl+S"), Make.Item("Borrar", () => { ClipboardHistory.Items.Remove(c); _ = UpdateAsync(); }, "\uE74D", "Supr"));
+        else if (r.FilePath is { } p) menu = Make.Menu(Do("Abrir", folder ? "\uE838" : "\uE8E5", () => { Remember(r); r.Run(); }, "Intro"), folder ? null : Do("Abrir con…", "\uE7AC", () => Launch.OpenWith(p)), Do("Mostrar en su carpeta", "\uE8DA", () => App.OpenFiles(Path.GetDirectoryName(p) is { } parent && folder ? parent : p), folder ? "" : "Ctrl+Intro"), new Separator(),
+            Do("Copiar", "\uE8C8", () => ClipboardHistory.Put(new("", null, [p], DateTime.Now))), Do("Copiar la ruta", "\uE8EF", () => ClipboardHistory.Put(new(p, null, null, DateTime.Now)), "Ctrl+Mayús+C"), folder ? Do("Abrir terminal aquí", "\uE756", () => Launch.Terminal(p)) : null, new Separator(), star, forget, Make.Item("Mantener en el dock", () => App.PinToDock(p), "\uE75B"), Do("Propiedades", "\uE946", () => Launch.Properties(p)));
+        else if (r.IconPath is { } app) { menu = StartHome.Menu(app, r.Title, Hide, null); if (forget is not null) menu.Items.Insert(2, forget); menu.Items.Insert(2, star); }
+        else menu = Make.Menu(Do(r.Kind == Kind.Web ? "Abrir en el navegador" : r.Kind == Kind.Calc ? "Copiar el resultado" : "Ejecutar", "\uE768", () => { Remember(r); r.Run(); }, "Intro"), star, forget);
+        if (at is not null) { menu.PlacementTarget = at; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.HorizontalOffset = 60; }
+        menu.IsOpen = true;
     }
 
     void OnKey(object sender, KeyEventArgs e)
     {
-        bool ctrl = Keyboard.Modifiers == ModifierKeys.Control; var clip = list.SelectedIndex >= 0 && list.SelectedIndex < results.Count ? results[list.SelectedIndex].Clip : null;
+        bool ctrl = Keyboard.Modifiers == ModifierKeys.Control; var r = Current;
         if (home.IsVisible)
         {
             if (e.Key is Key.Escape) Hide(); else if (e.Key is Key.Down && box.IsKeyboardFocused) home.FocusFirst(); else return;
@@ -202,16 +171,28 @@ public sealed class QuickWindow : Window
         }
         switch (e.Key)
         {
-            case Key.Escape: if (box.Text.Length > 0) box.Clear(); else Hide(); break;
+            case Key.Escape: if (box.Text.Length > 0) box.Clear(); else if (mode.Length > 0) SetMode(""); else Hide(); break;
+            case Key.Back when mode.Length > 0 && box.Text.Length == 0: SetMode(""); break;
+            case Key.Tab: { var m = Finder.Modes; int i = Array.FindIndex(m, x => x.Mode == mode); SetMode(m[(i + (Keyboard.Modifiers == ModifierKeys.Shift ? m.Length - 1 : 1)) % m.Length].Mode); break; }
             case Key.Down: Move(1); break;
             case Key.Up: Move(-1); break;
+            case Key.PageDown: for (int i = 0; i < 6; i++) Move(1, false); break;
+            case Key.PageUp: for (int i = 0; i < 6; i++) Move(-1, false); break;
             case Key.Enter: Run(ctrl); break;
-            case Key.S when ctrl && clip is not null: clip.Pinned ^= true; _ = UpdateAsync(); break;
-            case Key.Delete when clip is not null && box.CaretIndex == box.Text.Length: ClipboardHistory.Items.Remove(clip); _ = UpdateAsync(); break;
+            case Key.K when ctrl: case Key.Apps: case Key.F10 when Keyboard.Modifiers == ModifierKeys.Shift: Actions(list.SelectedItem as UIElement); break;
+            case Key.C when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && r?.FilePath is { } p: Hide(); ClipboardHistory.Put(new(p, null, null, DateTime.Now)); break;
+            case Key.D when ctrl && r?.Key is { } key: if (!App.Settings.Search.Favorites.Remove(key)) App.Settings.Search.Favorites.Add(key); App.SaveSettings(); _ = UpdateAsync(); break;
+            case Key.S when ctrl && r?.Clip is { } c: c.Pinned ^= true; _ = UpdateAsync(); break;
+            case Key.Delete when r?.Clip is { } c && box.CaretIndex == box.Text.Length: ClipboardHistory.Items.Remove(c); _ = UpdateAsync(); break;
             default: return;
         }
         e.Handled = true;
     }
-    void Move(int step) { if (list.Items.Count == 0) return; list.SelectedIndex = (list.SelectedIndex + step + list.Items.Count) % list.Items.Count; list.ScrollIntoView(list.SelectedItem); }
-}
 
+    void Move(int step, bool around = true)
+    {
+        int n = list.Items.Count, i = list.SelectedIndex; if (Current is null) return;
+        do { i += step; if (!around && (i < 0 || i >= n)) return; i = (i + n) % n; } while (((ListBoxItem)list.Items[i]).Tag is null);
+        list.SelectedIndex = i; list.ScrollIntoView(i == 1 ? list.Items[0] : list.SelectedItem);
+    }
+}

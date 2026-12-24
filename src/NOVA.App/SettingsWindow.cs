@@ -18,14 +18,28 @@ public sealed class SettingsWindow : NovaWindow
     static Look L => App.Settings.Look;
     readonly ContentControl page = new() { Focusable = false };
     readonly StackPanel nav = new() { Width = 200, Margin = new(12, 4, 8, 12) };
-    readonly (string Name, string Glyph, Func<UIElement> Build)[] pages;
+    /// <summary>Las palabras son para el buscador: en minúsculas y sin acentos.</summary>
+    internal static readonly (string Name, string Glyph, string Words, Func<SettingsWindow, UIElement> Build)[] Pages =
+    [
+        ("Escritorio", "\uE7F4", "iconos barra de tareas tecla windows modos restaurar original arranque inicio", w => w.DesktopPage()),
+        ("Apariencia", "\uE790", "tema color acento redondeo transparencia oscuro claro animaciones", w => w.LookPage()),
+        ("Fondos", "\uEB9F", "fondo pantalla wallpaper video gif rotacion monitor", w => w.WallpaperPage()),
+        ("Dock", "\uE75B", "barra iconos tamano ampliacion ocultar borde", w => w.DockPage()),
+        ("Widgets", "\uE71D", "reloj calendario tiempo notas cuadricula aplicaciones", w => w.WidgetPage()),
+        ("Espacios", "\uE821", "perfil modo trabajo gaming workspace", w => w.SpacesPage()),
+        ("Ventanas", "\uE737", "disenos zonas perfiles atajo separacion recordar", w => w.WindowsPage()),
+        ("Explorador", "\uE8B7", "files archivos carpeta vista atajo", w => w.FilesPage()),
+        ("Buscador", "\uE721", "lanzador atajo recientes web portapapeles", w => w.QuickPage()),
+        ("Notificaciones", "\uEA8F", "avisos no molestar horas tranquilas", w => w.NoticePage()),
+        ("Automatizar", "\uE945", "reglas descargas ordenar", w => w.AutoPage()),
+        ("Actualizar", "\uE895", "version registros copia novedades", w => w.UpdatePage()),
+    ];
     string current = "";
 
     protected override string DockId => "nova:settings";
     public SettingsWindow() : base("Ajustes de NOVA", 980, 700)
     {
         Icon = App.IconImage;
-        pages = [("Escritorio", "\uE7F4", DesktopPage), ("Apariencia", "\uE790", LookPage), ("Fondos", "\uEB9F", WallpaperPage), ("Dock", "\uE75B", DockPage), ("Widgets", "\uE71D", WidgetPage), ("Espacios", "\uE821", SpacesPage), ("Ventanas", "\uE737", WindowsPage), ("Explorador", "\uE8B7", FilesPage), ("Lanzador", "\uE721", QuickPage), ("Notificaciones", "\uEA8F", NoticePage), ("Automatizar", "\uE945", AutoPage), ("Actualizar", "\uE895", UpdatePage)];
         var body = new DockPanel(); DockPanel.SetDock(nav, Dock.Left); body.Children.Add(nav); body.Children.Add(page);
         Content = body;
         Open("Escritorio");
@@ -33,16 +47,16 @@ public sealed class SettingsWindow : NovaWindow
 
     public void Open(string name)
     {
-        var p = pages.FirstOrDefault(p => p.Name == name); if (p.Name is null) p = pages[0];
+        var p = Pages.FirstOrDefault(p => p.Name == name); if (p.Name is null) p = Pages[0];
         current = p.Name; nav.Children.Clear();
-        foreach (var (n, glyph, _) in pages)
+        foreach (var (n, glyph, _, _) in Pages)
         {
             var g = Make.Glyph(glyph, 15, n == current ? "Accent" : "Dim"); g.Width = 30;
             var b = Make.Button(n, () => Open(n), ""); b.Content = Make.Row(0, g, Make.Text(n, 13.5, bold: n == current)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Padding = new(8, 9, 8, 9);
             if (n == current) b.Res(BackgroundProperty, "Raised");
             nav.Children.Add(b);
         }
-        page.Content = p.Build();
+        page.Content = p.Build(this);
     }
     void Refresh() => Open(current);
 
@@ -295,11 +309,18 @@ public sealed class SettingsWindow : NovaWindow
         Toggle("Recuperar las pestañas al abrir", null, S.Files.RestoreSession, v => S.Files.RestoreSession = v, false),
         ActionRow("Borrar recientes y búsquedas", "Vacía la lista de la pantalla de inicio.", "Borrar", () => { S.Files.Recent.Clear(); S.Files.Searches.Clear(); Apply(false); }));
 
-    UIElement QuickPage() => Page("Lanzador", "Un atajo y escribes lo que quieras abrir, buscar o calcular.",
-        TextRow("Atajo del lanzador", "Por ejemplo Alt+Space o Ctrl+Space.", S.Hotkey, "Alt+Space", v => { S.Hotkey = v; App.RegisterHotkeys(this); }, 150),
-        Toggle("Historial del portapapeles", "Escribe «clip» en el lanzador. Se guarda solo en memoria e ignora lo que marcan los gestores de contraseñas.", S.ClipboardHistory, v => { S.ClipboardHistory = v; if (!v) Quick.ClipboardHistory.Items.Clear(); }, false),
-        ActionRow("Olvidar lo aprendido", "NOVA ordena los resultados según lo que más usas. Solo se guarda en este equipo.", "Olvidar", () => { S.Usage.Clear(); Apply(false); }),
-        Make.Card(Make.Text("app  aplicaciones\nfile  archivos\nfolder  carpetas\nweb  direcciones y búsquedas\ncalc  cálculos (15% de 200, sqrt(2)…)\nsystem  Windows y NOVA\nclip  portapapeles", 13, dim: true, wrap: true)));
+    UIElement QuickPage()
+    {
+        var q = S.Search;
+        return Page("Buscador", "Un atajo y escribes lo que quieras abrir, buscar o calcular. Perdona erratas y aprende de lo que usas.",
+            TextRow("Atajo del buscador", "Por ejemplo Alt+Space o Ctrl+Space.", S.Hotkey, "Alt+Space", v => { S.Hotkey = v; App.RegisterHotkeys(this); }, 150),
+            Toggle("Enseñar lo reciente", "Al abrirlo, lo último que has abierto desde él. Los favoritos se marcan con Ctrl+D.", q.KeepRecent, v => { q.KeepRecent = v; if (!v) q.Recent.Clear(); }, false),
+            Toggle("Ofrecer la búsqueda en la web", "NOVA no envía nada mientras escribes: solo se abre tu navegador si lo eliges.", q.Web, v => q.Web = v, false),
+            Toggle("Incluir el portapapeles", "Mezcla el historial con los demás resultados. Apagado, sale solo en su categoría.", q.Clipboard, v => q.Clipboard = v, false),
+            Toggle("Historial del portapapeles", "Se guarda solo en memoria e ignora lo que marcan los gestores de contraseñas.", S.ClipboardHistory, v => { S.ClipboardHistory = v; if (!v) Quick.ClipboardHistory.Items.Clear(); }, false),
+            ActionRow("Olvidar lo aprendido", "NOVA ordena los resultados según lo que más usas. Solo se guarda en este equipo.", "Olvidar", () => { S.Usage.Clear(); q.Recent.Clear(); Apply(false); }),
+            Make.Card(Make.Text("Tab cambia de categoría. También se eligen escribiendo una palabra y un espacio:\n\napp  aplicaciones\nfile  archivos\nfolder  carpetas\nsystem  NOVA y Windows\nclip  portapapeles\nweb  direcciones y búsquedas\ncalc  cálculos (15% de 200, sqrt(2)…)", 13, dim: true, wrap: true)));
+    }
 
     UIElement NoticePage()
     {

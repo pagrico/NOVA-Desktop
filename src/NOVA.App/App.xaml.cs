@@ -209,7 +209,7 @@ public partial class App : Application
         if (!Hub.SetHotkey(3, Settings.Windows.Hotkey, Arrange.LayoutPicker.Toggle)) bad.Add(Settings.Windows.Hotkey);
         if (bad.Count == 0) return;
         var text = $"{string.Join(" y ", bad)} no está disponible: no es válido o ya lo usa otro programa. Elige otro en Ajustes.";
-        if (owner is not null) Dialogs.Error(owner, "Atajo no disponible", text); else Notify("Atajo no disponible", text, () => ShowSettings("Lanzador"));
+        if (owner is not null) Dialogs.Error(owner, "Atajo no disponible", text); else Notify("Atajo no disponible", text, () => ShowSettings("Buscador"));
     }
 
     static void CreateTray()

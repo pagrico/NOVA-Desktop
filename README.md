@@ -33,7 +33,7 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 **Notificaciones.** Los avisos de Windows con el diseño de NOVA, en la esquina que elijas, con sus botones y un historial por aplicación (Windows+N o la campana del dock). No molestar, horas tranquilas, contenido oculto y un trato distinto para cada aplicación. Se apagan en Ajustes y vuelven los de Windows.
 
-**Lanzador.** Aplicaciones, archivos, cálculos, web, acciones de Windows e historial del portapapeles, desde un atajo de teclado.
+**Buscador.** Aplicaciones, archivos, carpetas, ajustes y acciones de NOVA y de Windows, cálculos, web e historial del portapapeles, por categorías y desde un atajo de teclado. Perdona erratas, recuerda lo reciente, admite favoritos (Ctrl+D) y Ctrl+K enseña qué hacer con cada resultado: abrir con otro programa, ver su carpeta, copiar la ruta…
 
 ![Bienvenida](docs/img/bienvenida.png)
 ![Apariencia](docs/img/apariencia.png)

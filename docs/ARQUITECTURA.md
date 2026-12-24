@@ -5,7 +5,7 @@
 | Proyecto | Contenido |
 |---|---|
 | `src/NOVA.Core` | Motor sin interfaz: listado, búsqueda, comprimidos, duplicados, comparación, organizador, calculadora, ajustes |
-| `src/NOVA.App` | WPF. `Files` explorador · `Desktop` dock, widgets, fondos y espacios · `Arrange` ventanas · `Quick` lanzador · `Tools` herramientas · `Shell` integración con Windows · `Ui` temas y controles |
+| `src/NOVA.App` | WPF. `Files` explorador · `Desktop` dock, widgets, fondos y espacios · `Arrange` ventanas · `Quick` buscador y menú · `Tools` herramientas · `Shell` integración con Windows · `Ui` temas y controles |
 | `tests/NOVA.Tests` | Pruebas del motor y de las operaciones reales de Windows en carpetas temporales |
 
 La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: más proyectos solo añadirían tiempo de compilación y de arranque. La frontera que importa es motor sin interfaz frente a aplicación.
@@ -16,6 +16,7 @@ La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: m�
 - **Junto a Windows, no en su lugar.** El dock y los widgets son ventanas normales; no se inyecta código en `explorer.exe` ni se cambian archivos del sistema. Antes de tocar el fondo, los iconos o la barra se guarda cómo estaban.
 - **Módulos** (`Modules.cs`): una sola lista con lo que tiene ventana propia. De ella salen el buscador, el dock y los argumentos `NOVA.exe --windows`, así que un módulo nuevo se añade en un sitio.
 - **Ventanas** (`Arrange`, motor en `WindowLayouts.cs` con pruebas). Las zonas se guardan en fracciones del área de trabajo, no en píxeles. NOVA no toca el acoplamiento de Windows (Win+flechas, arrastrar al borde): sus zonas solo salen con Mayús. Mueve las ventanas en otro hilo, porque una que no responde haría esperar, y descuenta el borde invisible que Windows les añade. «Recordar dónde dejo cada aplicación» viene apagado: muchas ya lo hacen solas.
+- **Buscador** (`Quick/Finder.cs` busca, `QuickWindow` lo enseña). Cada tecla recorre índices en memoria, nunca el disco, y fuera del hilo de la interfaz; si llega otra letra, lo anterior se descarta. Las erratas solo se perdonan cuando nada se parece de verdad. Las categorías se ordenan por su mejor resultado.
 - **Widgets en casillas.** `WidgetGrid` (motor, con pruebas) decide casillas y huecos; `WidgetLayout` las lleva a píxeles de cada monitor y deja libre el sitio del dock y de la barra de modos. Las coordenadas sueltas de versiones anteriores se convierten al arrancar.
 - **Los monitores se guardan por su identificador, no por su número** (`Shell/Displays.cs`): Windows cambia el orden cada vez que se conecta o se apaga una pantalla. «Principal» es siempre el que lo sea en ese momento.
 - **El diseño no cambia de casillas al cambiar de resolución.** Cada monitor recuerda con cuántas se hizo (`Look.Grids`); en una pantalla más pequeña o con otra escala se encoge todo por igual, así que nada se pisa y al volver queda idéntico. «Ordenar todos» lo rehace para la pantalla actual. Los widgets de un monitor apagado se enseñan en huecos libres del principal, sin guardarlo, y vuelven a su sitio cuando se enciende.
@@ -51,6 +52,7 @@ En un equipo de 16 hilos y 32 GB con Windows 11, versión final:
 |---|---|
 | Arranque hasta ver el explorador | 1,1–1,4 s |
 | Listar / ordenar / buscar en 20.000 archivos | 22 / 46 / 32 ms |
+| Buscar un nombre entre 150.000 en el buscador, por tecla (con erratas) | 7–42 ms (hasta 21 ms más) |
 | Memoria privada con el explorador abierto | 130 MB |
 | CPU en reposo, solo explorador | 0 % |
 | CPU en reposo, dock y cuatro widgets | 0,2 % |
@@ -65,6 +67,7 @@ En un equipo de 16 hilos y 32 GB con Windows 11, versión final:
 Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP como carpeta y su vista previa, galería, dos paneles, herramientas, dock, widgets, lanzador, ajustes, temas, espacios y su activación automática, bienvenida y restauración del escritorio original. También instalar, actualizar, rechazar un paquete alterado y desinstalar.
 
 ## Pendiente o limitado
+- Buscador: el índice cubre las carpetas personales y las favoritas del explorador, hasta 150.000 elementos, y se rehace cada diez minutos al usarlo; lo recién creado puede tardar en salir.
 - Ventanas: las que se ejecutan como administrador no se dejan mover, y NOVA lo avisa. Una maximizada se recuerda como tal, pero no su tamaño anterior. Los perfiles no distinguen dos ventanas de un mismo programa más que por su orden. Probado con dos monitores al 100 %; falta con escalas distintas.
 - Notificaciones: si Windows ya ha retirado el aviso, pulsarlo abre la aplicación y no el mensaje concreto; no hay forma pública de hacerlo. Las imágenes grandes y las barras de progreso no se enseñan, y el sonido lo pone Windows. Reconocer su ventana depende de detalles internos: si una versión de Windows los cambia, se verán las de Windows. Probado con avisos enviados desde un programa de prueba en Windows 11 (26300), con escala del 100 %.
 

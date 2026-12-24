@@ -27,6 +27,8 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 **NOVA Multimedia.** Tu música, películas, series, vídeos y fotos, sin mover un archivo: eliges las carpetas y NOVA las ordena por lo que dicen sus nombres y sus datos. Reproduce dentro, con listas, favoritos, subtítulos, pistas de audio, velocidad y pantalla completa, y sigue cada vídeo por donde lo dejaste. Las fotos se ven por meses o por carpetas, con zoom y presentación. Responde a las teclas multimedia y al widget, y la música sigue aunque cierres la ventana.
 
+**NOVA Connect.** Tus unidades, con su espacio y lo que son, y «Expulsar» para las externas; las carpetas compartidas de tu red, guardadas y con su estado; los móviles y cámaras conectados por cable; y, solo si pulsas el botón, quién más está encendido en tu red local. Cuando un equipo pide cuenta, la pide y la guarda Windows: NOVA no ve tus contraseñas. En NOVA Files, clic derecho → «Enviar» copia o mueve a cualquiera de esos sitios, o abre el panel Compartir de Windows.
+
 **NOVA Files.** Pestañas, dos paneles, vista previa (código, Markdown, imágenes, comprimidos…), galería, búsqueda con filtros, renombrado en lote, duplicados, mapa de espacio, comparación de carpetas y deshacer.
 
 **Comprimidos.** Entra en ZIP, 7Z, RAR, TAR, GZ, BZ2 y XZ sin extraer. Crea ZIP, TAR.GZ y 7Z. Protegido frente a rutas maliciosas y bombas de descompresión.

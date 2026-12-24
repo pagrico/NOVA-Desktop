@@ -200,13 +200,30 @@ static class Sta
         t.Start();
         return tcs.Task;
     }
+
+    static readonly System.Collections.Concurrent.BlockingCollection<Action> queue = StartQueue();
+    static System.Collections.Concurrent.BlockingCollection<Action> StartQueue()
+    {
+        var q = new System.Collections.Concurrent.BlockingCollection<Action>();
+        var t = new Thread(() => { foreach (var work in q.GetConsumingEnumerable()) work(); }) { IsBackground = true, Name = "NOVA consultas al shell" };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return q;
+    }
+    /// <summary>Para «Shell.Application» y similares: todas en un mismo hilo que no termina. Con uno por llamada, el que acababa se llevaba el objeto que otro estaba usando.</summary>
+    public static Task<T> Ask<T>(Func<T> work)
+    {
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.Add(() => { try { tcs.SetResult(work()); } catch (Exception ex) { tcs.SetException(ex); } });
+        return tcs.Task;
+    }
 }
 
 public sealed record DeletedItem(string BinPath, string Name, string OriginalFolder, DateTime Deleted, long Size, bool IsFolder);
 
 static class RecycleBin
 {
-    public static Task<List<DeletedItem>> ListAsync() => Sta.Run(() =>
+    public static Task<List<DeletedItem>> ListAsync() => Sta.Ask(() =>
     {
         var result = new List<DeletedItem>();
         ForEach(i =>
@@ -218,7 +235,7 @@ static class RecycleBin
         return result;
     });
 
-    public static Task<int> RestoreAsync(Func<string, bool> which) => Sta.Run(() =>
+    public static Task<int> RestoreAsync(Func<string, bool> which) => Sta.Ask(() =>
     {
         int n = 0;
         ForEach(i => { if (which((string)i.Path)) { i.InvokeVerb("undelete"); n++; } });

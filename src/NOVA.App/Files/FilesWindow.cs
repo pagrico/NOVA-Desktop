@@ -239,6 +239,8 @@ public sealed class FilesWindow : NovaWindow
             Head("FAVORITOS");
             foreach (var f in App.Settings.Files.Favorites) Link(Path.GetFileName(f) is { Length: > 0 } n ? n : f, f, "\uE734", Make.Menu(Make.Item("Abrir en pestaña nueva", () => AddTab(f), "\uE8A7"), Make.Item("Quitar de favoritos", () => App.ToggleFavorite(f), "\uE711")));
         }
+        var places = App.Settings.Connect.Places.Where(p => !NetPath.IsHost(p.Path)).ToList();
+        if (places.Count > 0) { Head("NOVA CONNECT"); foreach (var p in places) Link(p.Name, p.Path, NetPath.IsNetwork(p.Path) ? "\uE8CE" : "\uE8B7"); }
         Head("ESTE EQUIPO");
         foreach (var d in DriveInfo.GetDrives()) Link(d.Name.TrimEnd('\\') + (d.DriveType == DriveType.Network ? " (red)" : d.DriveType == DriveType.Removable ? " (extraíble)" : ""), d.Name, d.DriveType switch { DriveType.Removable => "\uE88E", DriveType.Network => "\uE968", _ => "\uEDA2" });
         Link("Papelera", FilePane.BinPath, "\uE74D");

@@ -204,6 +204,7 @@ public sealed class Settings
     public ClipSettings Clips { get; set; } = new();
     public CaptureSettings Capture { get; set; } = new();
     public Media.MediaSettings Media { get; set; } = new();
+    public ConnectSettings Connect { get; set; } = new();
     public Look Look { get; set; } = new();
     public List<Workspace> Workspaces { get; set; } = [];
     public List<OrganizeRule> Rules { get; set; } = [];

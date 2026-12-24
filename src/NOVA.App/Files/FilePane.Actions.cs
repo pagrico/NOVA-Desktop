@@ -47,7 +47,7 @@ public partial class FilePane
         if (item.IsFolder) { Navigate(item.Path); return; }
         if (ArchiveFile is not null) { await OpenFromArchive(item); return; }
         if (App.Settings.Files.OpenArchivesAsFolders && ArchivePath.HasArchiveExtension(item.Path)) { Navigate(item.Path); return; }
-        if (item.Entry.Extension == ".lnk" && await Sta.Run(() => ShortcutTarget(item.Path)) is { } target && Directory.Exists(target)) { Navigate(target); return; }
+        if (item.Entry.Extension == ".lnk" && await Sta.Ask(() => ShortcutTarget(item.Path)) is { } target && Directory.Exists(target)) { Navigate(target); return; }
         App.RememberRecent(item.Path);
         Launch.Open(item.Path);
     }
@@ -309,6 +309,7 @@ public partial class FilePane
                 one is not null && IsRealFolder ? Make.Item("Abrir en Visual Studio Code", () => Launch.Code(one.Path), "\uE943") : null,
                 IsRealFolder && !sel.Any(i => i.IsFolder) && sel.All(i => FileKinds.Of(i.Path) is FileKind.Audio or FileKind.Video or FileKind.Image) ? Make.Item(sel.All(i => FileKinds.Of(i.Path) == FileKind.Image) ? "Ver en NOVA Multimedia" : "Reproducir en NOVA", () => Media.MediaWindow.Play([.. sel.Select(i => i.Path)]), "\uE768") : null,
                 IsRealFolder ? OpenInTools(sel) : null,
+                IsRealFolder ? Connect.Sending.Menu(Host, [.. SelectedPaths]) : null,
                 sel.Count == 2 && sel.All(i => i.IsFolder) && IsRealFolder ? Make.Item("Comparar estas carpetas", () => new CompareWindow(sel[0].Path, sel[1].Path).Show(), "\uE8AB") : null,
                 one is { IsFolder: true } && IsRealFolder ? Make.Item("Analizar espacio", () => new SpaceWindow(one.Path).Show(), "\uE9D9") : null,
                 IsRealFolder ? Make.Item("Propiedades", () => Launch.Properties(sel[0].Path), "\uE946", "Alt+Intro") : null,

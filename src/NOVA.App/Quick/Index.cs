@@ -22,7 +22,7 @@ static class Index
     public static async Task RefreshAsync()
     {
         if (DateTime.Now - built < TimeSpan.FromMinutes(10) || Interlocked.Exchange(ref busy, 1) == 1) return;
-        try { Apps = await Sta.Run(ReadApps); AppsRead?.Invoke(); Files = await Task.Run(ReadFiles); built = DateTime.Now; }
+        try { Apps = await Sta.Ask(ReadApps); AppsRead?.Invoke(); Files = await Task.Run(ReadFiles); built = DateTime.Now; }
         catch (Exception ex) { Log.Error("Índice del lanzador", ex); }
         finally { busy = 0; }
     }

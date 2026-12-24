@@ -1,0 +1,30 @@
+using System.Net;
+
+namespace Nova.Core;
+
+/// <summary>Una carpeta o un equipo de la red que se quiere tener a mano.</summary>
+public sealed class ConnectPlace { public string Name { get; set; } = ""; public string Path { get; set; } = ""; }
+public sealed class ConnectSettings { public List<ConnectPlace> Places { get; set; } = []; }
+
+public static class NetPath
+{
+    /// <summary>De lo que se escribe («nas\fotos», «smb://nas/fotos», «192.168.1.5») a una ruta de red. Las carpetas de este equipo se dejan igual. null si no es ni una cosa ni la otra.</summary>
+    public static string? Normalize(string text)
+    {
+        var t = text.Trim().Trim('"'); if (t.Length >= 3 && char.IsAsciiLetter(t[0]) && t[1] == ':' && t[2] is '\\' or '/') return Path.TrimEndingDirectorySeparator(t.Replace('/', '\\'));
+        foreach (var scheme in new[] { "smb:", "file:" }) if (t.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) t = t[scheme.Length..]; if (t.Contains(':')) return null; // ftp:, http:… no se abren como carpeta
+        var parts = t.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries); if (parts.Length == 0 || parts[0].Any(c => !char.IsLetterOrDigit(c) && c is not ('-' or '.' or '_')) || parts[0].All(c => c == '.')) return null;
+        return parts.Skip(1).Any(p => p.IndexOfAny(['<', '>', '"', '|', '?', '*']) >= 0 || p is "." or "..") ? null : @"\\" + string.Join('\\', parts);
+    }
+    public static bool IsNetwork(string path) => path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith(@"\\?\", StringComparison.Ordinal) && !path.StartsWith(@"\\.\", StringComparison.Ordinal);
+    public static string Host(string path) => IsNetwork(path) ? path[2..].Split('\\')[0] : "";
+    /// <summary>«\\equipo», sin carpeta: hay que preguntarle qué comparte.</summary>
+    public static bool IsHost(string path) => IsNetwork(path) && !path[2..].Contains('\\');
+
+    /// <summary>Las direcciones de la misma red. En las muy grandes, solo las 254 de alrededor: preguntar a miles sería abusar.</summary>
+    public static IEnumerable<IPAddress> Neighbours(IPAddress mine, int prefix)
+    {
+        prefix = Math.Clamp(prefix < 22 ? 24 : prefix, 22, 30); var b = mine.GetAddressBytes(); uint me = (uint)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]), size = 1u << 32 - prefix, first = me & ~(size - 1);
+        for (uint i = 1; i < size - 1; i++) { uint a = first + i; yield return new([(byte)(a >> 24), (byte)(a >> 16), (byte)(a >> 8), (byte)a]); }
+    }
+}

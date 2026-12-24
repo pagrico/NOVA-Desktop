@@ -296,6 +296,7 @@ public sealed class ClockFace : FrameworkElement
 /// <summary>Anillo de porcentaje.</summary>
 public sealed class Ring : FrameworkElement
 {
+    static readonly Typeface Face = new(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     public double Thickness = 6;
     public string Caption = "";
     public string Label { get; set { if (field == value) return; field = value; InvalidateVisual(); } } = "";
@@ -312,7 +313,7 @@ public sealed class Ring : FrameworkElement
             using (var s = g.Open()) { s.BeginFigure(new(c.X, c.Y - r), false, false); s.ArcTo(new(c.X + r * Math.Sin(a), c.Y - r * Math.Cos(a)), new(r, r), 0, a > Math.PI, SweepDirection.Clockwise, true, false); }
             dc.DrawGeometry(null, new Pen(B("Accent"), Thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, g);
         }
-        FormattedText T(string t, double size, string brush) => new(t, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, B(brush), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        FormattedText T(string t, double size, string brush) => new(t, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, size, B(brush), VisualTreeHelper.GetDpi(this).PixelsPerDip);
         var label = T(Label, ActualWidth / 5, "Text"); var cap = T(Caption, 10, "Dim");
         dc.DrawText(label, new(c.X - label.Width / 2, c.Y - label.Height / 2 - (Caption.Length > 0 ? 5 : 0)));
         if (Caption.Length > 0) dc.DrawText(cap, new(c.X - cap.Width / 2, c.Y + 7));

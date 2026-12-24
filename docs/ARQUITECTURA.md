@@ -15,6 +15,8 @@ La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: m�
 - **C# y WPF sobre .NET 10**, incluido en el instalador: no hay que instalar nada antes. A cambio, el instalador pesa unos 95 MB. Las actualizaciones bajan solo la diferencia.
 - **Junto a Windows, no en su lugar.** El dock y los widgets son ventanas normales; no se inyecta código en `explorer.exe` ni se cambian archivos del sistema. Antes de tocar el fondo, los iconos o la barra se guarda cómo estaban.
 - **Widgets en casillas.** `WidgetGrid` (motor, con pruebas) decide casillas y huecos; `WidgetLayout` las lleva a píxeles de cada monitor y deja libre el sitio del dock y de la barra de modos. Las coordenadas sueltas de versiones anteriores se convierten al arrancar.
+- **Los monitores se guardan por su identificador, no por su número** (`Shell/Displays.cs`): Windows cambia el orden cada vez que se conecta o se apaga una pantalla. «Principal» es siempre el que lo sea en ese momento.
+- **El diseño no cambia de casillas al cambiar de resolución.** Cada monitor recuerda con cuántas se hizo (`Look.Grids`); en una pantalla más pequeña o con otra escala se encoge todo por igual, así que nada se pisa y al volver queda idéntico. «Ordenar todos» lo rehace para la pantalla actual. Los widgets de un monitor apagado se enseñan en huecos libres del principal, sin guardarlo, y vuelven a su sitio cuando se enciende.
 - **Lo del escritorio va debajo.** Widgets y barra de modos usan `DesktopLayer`: las ventanas los tapan y no quitan el foco. Por eso la barra no aparece sobre un juego o una ventana maximizada; ahí se cambia de modo desde el menú.
 - **Grupos de aplicaciones.** El contenido (`AppGroups`) es común a todos los espacios; cada espacio decide si muestra el grupo y dónde.
 - **Webs.** `WebLinks` solo admite direcciones http y https. `WebIcons` pide el logo a la propia web, una vez, y lo guarda en `logos`; no se usa ningún servicio de iconos de terceros. Si la web lo niega (Crunchyroll), se dibuja su inicial.
@@ -30,6 +32,7 @@ La idea inicial tenía 14 proyectos. Son dos porque todo se distribuye junto: m�
 - **Las notificaciones son las de Windows** (`Shell/Toasts.cs`, `Desktop/Notices.cs`). NOVA las lee con la API pública y no guarda copias; borrar en su historial borra en Windows. Mientras sale un aviso, la ventana emergente de Windows se vuelve transparente, y se deja como estaba al cerrarse, al salir de NOVA, desde el vigilante si NOVA falla y al volver a arrancar. Al pulsar una tarjeta se pulsa la de Windows por accesibilidad, así se abre justo lo que anuncia. Las alarmas, las llamadas, los avisos con respuesta escrita y cualquier caso dudoso los enseña Windows.
 - **Cambiar la salida de audio usa `IPolicyConfig`**, una interfaz de Windows no documentada: no existe una pública. Si un día deja de funcionar, falla solo esa lista.
 - **Copiar, mover, borrar y renombrar con `IFileOperation`**, el mismo motor del Explorador: diálogos de conflicto, permisos y papelera conocidos. NOVA añade deshacer.
+- **Compilación**: el código va ya compilado (ReadyToRun) y .NET solo recompila lo que se llama más de 1.000 veces; con el valor normal gastaba más de un segundo de CPU en cada arranque.
 - **Dos dependencias**: SharpCompress (leer comprimidos) y Velopack (instalar y actualizar).
 - **Ajustes en `%APPDATA%\NOVA\settings.json`**, con escritura atómica y copia `.bak` para recuperarse si se daña.
 - **Actualizaciones por GitHub Releases.** Al etiquetar `v1.2.3`, GitHub prueba, compila y publica. La app comprueba el SHA-256 de cada paquete antes de aplicarlo.
@@ -49,6 +52,10 @@ En un equipo de 16 hilos y 32 GB con Windows 11, versión final:
 | Memoria privada con el explorador abierto | 130 MB |
 | CPU en reposo, solo explorador | 0 % |
 | CPU en reposo, dock y cuatro widgets | 0,2 % |
+| Arranque con 13 ventanas de escritorio: la primera / todas | 0,75 / 1,6 s |
+| CPU gastada en ese arranque | 3,7 s (5,0 en la 1.0.18) |
+| Memoria física propia tras ese arranque | 86 MB (101 en la 1.0.18) |
+| CPU de abrir y cerrar 60 veces ajustes, menú, centro y explorador, arranque incluido | 14,8 s (24,0 en la 1.0.18) |
 | Actualización con cambios pequeños | 106 KB |
 
 ## Comprobado
@@ -66,6 +73,7 @@ Pruebas automáticas; y a mano, con la aplicación en marcha: explorador, ZIP co
 - Widget Pantallas: probado con una Lanzadera simulada; falta comprobar un cambio real y el arranque con Lanzadera cerrada.
 - Color de texto automático: supone el fondo en «Rellenar» y no ve fondos animados de otros programas. Falta probar que se ajusta al cambiar de fondo con NOVA abierta.
 - El dock está en un solo monitor.
+- Cambio de pantallas: probado con pantallas simuladas (ordenador, el tamaño útil de una TV 4K al 175 %, todas, 720p y 4K) y con los identificadores de monitores reales; falta un cambio real a la tele, con su escala de verdad. Un monitor enchufado a otra salida de la gráfica cuenta como nuevo.
 - Los emoji del tiempo salen en un solo color (limitación de WPF).
 - Falta comprobar los widgets y la barra de modos con monitores de escala distinta entre sí, y soltar en un grupo archivos desde el Explorador.
 - Falta comprobar en uso real: que la barra vuelva a ocultarse tras reiniciarse el Explorador de Windows, los interruptores de Wi-Fi y Bluetooth, la batería, el aviso de una aplicación que pide atención, aviso de unidad USB, orden automático de Descargas, historial del portapapeles, widget multimedia con música y monitores con escalas distintas.

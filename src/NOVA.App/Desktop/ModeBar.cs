@@ -110,7 +110,7 @@ sealed class ModeBar : Window
     /// <summary>La ventana mide siempre lo que ocupa abierta; lo transparente deja pasar los clics.</summary>
     void Place()
     {
-        var screen = System.Windows.Forms.Screen.PrimaryScreen!; var area = screen.WorkingArea; var h = new WindowInteropHelper(this).EnsureHandle(); double dpi = Native.DpiOf(screen);
+        var screen = Displays.Primary; var area = screen.WorkingArea; var h = new WindowInteropHelper(this).EnsureHandle(); double dpi = screen.Dpi;
         big.Measure(new(double.PositiveInfinity, double.PositiveInfinity)); int width = (int)Math.Min(area.Width, (big.DesiredSize.Width + 40) * dpi);
         Native.MoveToMonitor(h, area); Native.SetWindowPos(h, 0, area.Left + (area.Width - width) / 2, area.Top + (int)((WidgetLayout.DockRoom(screen, DockEdge.Top) + 10) * dpi), width, (int)(150 * dpi), Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
     }

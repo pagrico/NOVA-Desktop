@@ -48,6 +48,7 @@ public class ToolTests
     [Fact]
     public void Fuzzy_ranks_as_expected()
     {
+        Assert.Equal("camion espana", Fuzzy.Fold("CAMIÓN España")); Assert.Equal("foto_1.png", Fuzzy.Fold("Foto_1.PNG"));
         int S(string n, string q) => Fuzzy.Score(Fuzzy.Fold(n), q);
         Assert.True(S("Steam", "ste") > S("Visual Studio", "stu"));
         Assert.True(S("Visual Studio Code", "vsc") > S("Curvas canvas", "vsc"));
@@ -124,6 +125,13 @@ public class ToolTests
         File.WriteAllText(t["s.json"], "{ roto");
         Assert.Equal("uno", SettingsStore.Load(t["s.json"]).Notes);
         Assert.True(File.Exists(t["s.json.corrupt"]));
+    }
+
+    [Fact]
+    public void Listar_no_entra_en_las_carpetas_que_se_saltan()
+    {
+        using var t = new TempDir(); t.Write(@"web\Node_Modules\x\dentro.js"); t.Write(@"web\objeto\si.txt");
+        Assert.Equal(["Node_Modules", "objeto", "si.txt", "web"], DirectoryLister.List(t.Path, recursive: true, skip: ["node_modules", "obj"]).Select(e => e.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

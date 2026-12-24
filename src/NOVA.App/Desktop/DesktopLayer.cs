@@ -35,7 +35,7 @@ static class DesktopLayer
             var h = new WindowInteropHelper(w).Handle; Native.AddExStyle(h, Native.WS_EX_TOOLWINDOW | (keyboard ? 0 : Native.WS_EX_NOACTIVATE));
             if (!keyboard) HwndSource.FromHwnd(h)!.AddHook((nint _, int msg, nint _, nint _, ref bool handled) => { if (msg != Native.WM_MOUSEACTIVATE) return 0; handled = true; return 3; });
         };
-        w.Loaded += (_, _) => Layer(); w.Deactivated += (_, _) => Layer();
+        w.Loaded += (_, _) => Layer(); w.IsVisibleChanged += (_, _) => Layer(); w.Deactivated += (_, _) => Layer();
         App.Hub.ForegroundChanged += Layer; RaisedChanged += Layer; w.Closed += (_, _) => { App.Hub.ForegroundChanged -= Layer; RaisedChanged -= Layer; };
     }
 }

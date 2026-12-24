@@ -46,7 +46,7 @@ public sealed class WidgetWindow : Window
         PreviewMouseWheel += (_, e) => { if (Keyboard.Modifiers != ModifierKeys.Control) return; int d = e.Delta > 0 ? 1 : -1; Resize(Settings.Cols + d, Settings.Rows + d); e.Handled = true; };
         plate.ContextMenu = new(); plate.ContextMenuOpening += (_, e) => { e.Handled = true; Menu().IsOpen = true; };
         DesktopLayer.Attach(this, kind.Keyboard);
-        Loaded += (_, _) => { Place(false); BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(App.Settings.Animations ? 280 : 0))); };
+        Loaded += (_, _) => { Place(WidgetLayout.Places(), false); BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(App.Settings.Animations ? 280 : 0))); };
         Theme.Changed += Dress; App.Hub.WallpaperChanged += Dress; Closed += (_, _) => { Clean(); Theme.Changed -= Dress; App.Hub.WallpaperChanged -= Dress; };
     }
 
@@ -74,7 +74,7 @@ public sealed class WidgetWindow : Window
         plate.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); plate.BorderBrush = Brushes.Transparent; // casi invisible: con alfa 0 el ratón la atravesaría
         if (Settings.Ink != TextInk.Auto) { Paint(Settings.Ink == TextInk.Light, null); return; }
         Paint(light, null); _ = Look();
-        async Task Look() { int mine = look; if (Handle == 0) return; var l = await Backdrop.LuminanceAsync(WidgetLayout.Pixels(Settings)); if (mine == look && l is { } found) Paint(light = Legibility.LightText(found), found); }
+        async Task Look() { int mine = look; if (Handle == 0) return; var l = await Backdrop.LuminanceAsync(spot); if (mine == look && l is { } found) Paint(light = Legibility.LightText(found), found); }
     }
 
     static readonly string[] Inks = ["Text", "Dim", "Raised", "Line", "Hover", "Accent"];
@@ -138,12 +138,15 @@ public sealed class WidgetWindow : Window
     nint Handle => new WindowInteropHelper(this).Handle;
     System.Drawing.Rectangle Bounds() { Native.GetWindowRect(Handle, out var r); return new(r.Left, r.Top, r.Width, r.Height); }
     static void Put(nint h, System.Drawing.Rectangle r) => Native.SetWindowPos(h, 0, r.X, r.Y, r.Width, r.Height, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
-    int run;
+    int run; System.Drawing.Rectangle spot;
 
-    /// <summary>Lleva la ventana a sus casillas; si ya se ve, deslizándose.</summary>
-    public async void Place(bool animate)
+    /// <summary>Lleva la ventana a sus casillas; si ya se ve, deslizándose. Sin sitio en esta pantalla, no se enseña.</summary>
+    /// <param name="places">Lo que devuelve <see cref="WidgetLayout.Places"/>.</param>
+    internal async void Place(Dictionary<WidgetSettings, (System.Drawing.Rectangle Bounds, double Zoom)> places, bool animate)
     {
-        int mine = ++run; var to = WidgetLayout.Pixels(Settings); var from = Bounds(); if (from == to) return;
+        int mine = ++run; if (!places.TryGetValue(Settings, out var place)) { Visibility = Visibility.Hidden; return; }
+        Visibility = Visibility.Visible; var body = (FrameworkElement)Content; if ((body.LayoutTransform as ScaleTransform)?.ScaleX is not { } k0 ? place.Zoom != 1 : k0 != place.Zoom) body.LayoutTransform = new ScaleTransform(place.Zoom, place.Zoom);
+        var to = spot = place.Bounds; var from = Bounds(); if (from == to) return;
         if (Settings.Plain && Settings.Ink == TextInk.Auto) Dress(); // en el sitio nuevo el fondo puede ser otro
         if (animate && App.Settings.Animations && IsLoaded)
         {
@@ -155,17 +158,17 @@ public sealed class WidgetWindow : Window
                 await Dispatcher.Yield(DispatcherPriority.Background); await Task.Delay(8); if (mine != run || Handle == 0) return;
             }
         }
-        Native.MoveToMonitor(Handle, to); Put(Handle, to);
+        Native.MoveToMonitor(Handle, to); Put(Handle, to); if (Bounds() != to) Put(Handle, to); // al entrar en un monitor con otra escala, Windows le cambia el tamaño por su cuenta
     }
 
     void Drag()
     {
-        run++; var before = (Settings.Monitor, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows); var start = Bounds();
+        run++; var before = (Settings.Screen, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows); var start = Bounds();
         void Show(object? s, EventArgs e) { WidgetLayout.MoveTo(Settings, Bounds()); Guide(WidgetLayout.Pixels(Settings)); }
         LocationChanged += Show;
         try { DragMove(); } finally { LocationChanged -= Show; guide?.Hide(); }
         var end = Bounds(); if (Math.Abs(end.X - start.X) + Math.Abs(end.Y - start.Y) > (Click is null ? 0 : 6)) { WidgetLayout.Settle(Settings); return; }
-        (Settings.Monitor, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows) = before; Place(false); Click?.Invoke(); // el pulso mueve algún píxel: sigue siendo un clic
+        (Settings.Screen, Settings.Col, Settings.Row, Settings.Cols, Settings.Rows) = before; Put(Handle, start); Click?.Invoke(); // el pulso mueve algún píxel: sigue siendo un clic
     }
 
     /// <summary>Marca dónde va a quedar el widget mientras se arrastra.</summary>
@@ -182,9 +185,8 @@ public sealed class WidgetWindow : Window
 
     void Pull()
     {
-        Native.GetCursorPos(out var p); var b = Bounds(); double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        int N(double pixels) => (int)Math.Round((pixels / dpi + WidgetGrid.Gap) / WidgetGrid.Step);
-        if (WidgetLayout.Resize(Settings, N(p.X - b.Left), N(p.Y - b.Top))) Place(false);
+        Native.GetCursorPos(out var p); var b = Bounds(); var (cols, rows) = WidgetLayout.Size(Settings, p.X - b.Left, p.Y - b.Top);
+        if (WidgetLayout.Resize(Settings, cols, rows)) Put(Handle, spot = WidgetLayout.Pixels(Settings));
     }
 
     void Resize(int cols, int rows) { if (!App.Settings.LockWidgets && WidgetLayout.Resize(Settings, cols, rows)) WidgetLayout.Settle(Settings); }

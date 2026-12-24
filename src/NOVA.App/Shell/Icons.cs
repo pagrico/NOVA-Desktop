@@ -9,7 +9,7 @@ using Nova.Core.Files;
 
 namespace Nova.App.Shell;
 
-/// <summary>Iconos y miniaturas fuera del hilo de la interfaz. Windows ya guarda su caché de miniaturas en disco; aquí solo se cachean los iconos por extensión.</summary>
+/// <summary>Iconos y miniaturas fuera del hilo de la interfaz. Windows ya guarda su caché de miniaturas en disco; aquí se cachean los iconos por extensión y, un rato, los que siguen en pantalla.</summary>
 static class Icons
 {
     [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -58,12 +58,22 @@ static class Icons
         if (image is not null) ready(image);
     });
 
+    // Al rehacer el dock o el menú, sus iconos ya están: salen al momento y sin parpadeo. Caducan por si la aplicación se actualiza.
+    static readonly ConcurrentDictionary<(string Path, int Pixels), (WeakReference<ImageSource> Image, long Until)> Shown = new();
+
     public static Task<ImageSource?> LoadAsync(string path, int pixels, bool iconOnly = true)
     {
         if (Core.WebLinks.IsWeb(path)) return WebIcons.LoadAsync(path);
+        if (iconOnly && Shown.TryGetValue((path, pixels), out var s) && Environment.TickCount64 < s.Until && s.Image.TryGetTarget(out var known)) return Task.FromResult<ImageSource?>(known);
         var tcs = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Work.Add(() => { try { tcs.SetResult(FromPath(path, pixels, iconOnly)); } catch (Exception ex) { Core.Log.Error($"Icono {path}", ex); tcs.SetResult(null); } });
+        Work.Add(() => { try { var image = FromPath(path, pixels, iconOnly); if (iconOnly && image is not null) Keep((path, pixels), image); tcs.SetResult(image); } catch (Exception ex) { Core.Log.Error($"Icono {path}", ex); tcs.SetResult(null); } });
         return tcs.Task;
+    }
+
+    static void Keep((string, int) key, ImageSource image)
+    {
+        if (Shown.Count > 500) foreach (var (k, s) in Shown) if (Environment.TickCount64 >= s.Until || !s.Image.TryGetTarget(out _)) Shown.TryRemove(k, out _);
+        Shown[key] = (new(image), Environment.TickCount64 + 600_000);
     }
 
     static BitmapSource? FromPath(string path, int pixels, bool iconOnly)

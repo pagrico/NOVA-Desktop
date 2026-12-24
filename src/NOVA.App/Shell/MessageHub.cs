@@ -61,9 +61,9 @@ sealed class MessageHub
     {
         if (msg == Native.WM_HOTKEY && hotkeys.TryGetValue((int)w, out var a)) { handled = true; a(); }
         else if (msg == Native.WM_CLIPBOARDUPDATE) ClipboardChanged?.Invoke();
-        else if (msg == Native.WM_DEVICECHANGE && w is 0x8000 or 0x8004 && msg == Native.WM_DEVICECHANGE) DrivesChanged?.Invoke();
+        else if (msg == Native.WM_DEVICECHANGE && w is 0x8000 or 0x8004) DrivesChanged?.Invoke();
         else if (msg == 0x1A && w == 0x14) WallpaperChanged?.Invoke(); // WM_SETTINGCHANGE, SPI_SETDESKWALLPAPER
-        else if (msg == Native.WM_DISPLAYCHANGE) DisplayChanged?.Invoke();
+        else if (msg is Native.WM_DISPLAYCHANGE or Native.WM_DPICHANGED) DisplayChanged?.Invoke();
         else if (msg == shellHook && w == 0x8006) Flashed?.Invoke(l);
         else if (msg == taskbarCreated) ExplorerRestarted?.Invoke();
         return 0;

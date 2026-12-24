@@ -39,9 +39,9 @@ public partial class App : Application
         Hub = new(); Make.CloseMenusOutside();
         Hub.ClipboardChanged += ClipboardHistory.Capture;
         Hub.DrivesChanged += OnDrives;
-        Hub.DisplayChanged += () => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Settings.FirstRun) return; Dock?.Rebuild(); Desktop.ModeBar.Apply(); PlaceWidgets(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); });
+        Hub.DisplayChanged += () => ScreensChanged(true);
         Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => { ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }); };
-        SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) && !Settings.FirstRun) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { Desktop.ModeBar.Apply(); PlaceWidgets(); }); };
+        SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) ) ScreensChanged(false); };
         CreateTray(); RegisterHotkeys(null); WatchDownloads();
         triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => CheckTriggers(), Dispatcher);
         _ = Task.Run(CleanTemp);
@@ -87,7 +87,7 @@ public partial class App : Application
 
     public static void ApplyDesktop()
     {
-        var look = Settings.Look;
+        var look = Settings.Look; WidgetLayout.Upgrade();
         Theme.Apply(look);
         Settings.OriginalIconsHidden ??= DesktopShell.IconsHidden; Settings.OriginalTaskbarAutoHide ??= DesktopShell.TaskbarAutoHide;
         DesktopShell.IconsHidden = look.HideDesktopIcons;
@@ -109,7 +109,24 @@ public partial class App : Application
     }
 
     /// <summary>Lleva cada widget a su casilla.</summary>
-    public static void PlaceWidgets() { foreach (var w in Widgets) w.Place(true); }
+    public static void PlaceWidgets(bool animate = true) { WidgetLayout.Pin(); var places = WidgetLayout.Places(); foreach (var w in Widgets) w.Place(places, animate); }
+
+    static DispatcherTimer? screensTimer; static bool newScreens;
+    /// <summary>Al cambiar de pantallas Windows avisa varias veces seguidas (resolución, escala, HDR…) y va moviendo ventanas. Se espera a que pare y se repasa una vez más.</summary>
+    /// <param name="display">false si solo ha cambiado el área de trabajo.</param>
+    static void ScreensChanged(bool display)
+    {
+        if (Settings.FirstRun) return; newScreens |= display;
+        if (screensTimer is null) { screensTimer = new(DispatcherPriority.Normal, Current.Dispatcher); screensTimer.Tick += (_, _) => Settled(); }
+        screensTimer.Stop(); screensTimer.Interval = TimeSpan.FromMilliseconds(250); screensTimer.Start();
+
+        static void Settled()
+        {
+            bool first = screensTimer!.Interval < TimeSpan.FromSeconds(1); screensTimer.Stop(); if (first) { screensTimer.Interval = TimeSpan.FromSeconds(2); screensTimer.Start(); }
+            WidgetLayout.Upgrade(); Dock?.Place(); Desktop.ModeBar.Apply(); PlaceWidgets(false); NoticeWindow.Move();
+            if (first && newScreens) { newScreens = false; _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }
+        }
+    }
 
     public static void SwitchWorkspace(string name)
     {

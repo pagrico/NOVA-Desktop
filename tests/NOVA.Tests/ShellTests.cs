@@ -9,6 +9,24 @@ namespace Nova.Tests;
 public class ShellTests
 {
     [Fact]
+    public void Una_imagen_copiada_se_guarda_comprimida_y_vuelve_identica()
+    {
+        var pixels = new byte[400 * 300 * 4]; for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i % 4 == 3 ? 255 : i / 1600);
+        var image = System.Windows.Media.Imaging.BitmapSource.Create(400, 300, 96, 96, PixelFormats.Bgra32, null, pixels, 1600); image.Freeze();
+        var png = Nova.App.Quick.ClipboardHistory.Pack(image); var back = Nova.App.Quick.ClipboardHistory.Unpack(png);
+        var again = new byte[pixels.Length]; back.CopyPixels(again, 1600, 0);
+        Assert.Equal(pixels, again); Assert.True(png.Length < pixels.Length / 10);
+    }
+
+    [Fact]
+    public async Task El_segundo_pedido_de_un_icono_sale_al_momento()
+    {
+        var exe = Path.Combine(Environment.SystemDirectory, "notepad.exe"); var first = await Icons.LoadAsync(exe, 64);
+        var second = Icons.LoadAsync(exe, 64);
+        Assert.NotNull(first); Assert.True(second.IsCompleted); Assert.Same(first, await second);
+    }
+
+    [Fact]
     public async Task Copy_keeps_the_original_and_undo_removes_only_the_copy()
     {
         using var t = new TempDir(); var a = t.Write("a.txt", "uno"); Directory.CreateDirectory(t["destino"]);

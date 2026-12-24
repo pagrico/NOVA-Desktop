@@ -128,9 +128,9 @@ public sealed class SettingsWindow : NovaWindow
     string? wallMonitor;
     UIElement WallpaperPage()
     {
-        var w = L.Wallpaper; var screens = System.Windows.Forms.Screen.AllScreens; bool each = w.DifferentPerMonitor && screens.Length > 1;
+        var w = L.Wallpaper; var screens = Displays.All.ToList(); bool each = w.DifferentPerMonitor && screens.Count > 1;
         // El número es el mismo que en el dock; el orden, el de la mesa.
-        var monitors = each ? DesktopShell.Monitors().Select(m => { int i = Array.FindIndex(screens, s => s.Bounds.Left == m.Bounds.Left && s.Bounds.Top == m.Bounds.Top); return (m.Id, m.Bounds, Number: i + 1, Main: i >= 0 && screens[i].Primary); }).OrderBy(m => m.Bounds.Left).ThenBy(m => m.Bounds.Top).ToList() : [];
+        var monitors = each ? DesktopShell.Monitors().Select(m => { int i = screens.FindIndex(s => s.Bounds.Left == m.Bounds.Left && s.Bounds.Top == m.Bounds.Top); return (m.Id, m.Bounds, Number: i + 1, Main: i >= 0 && screens[i].Primary); }).OrderBy(m => m.Bounds.Left).ThenBy(m => m.Bounds.Top).ToList() : [];
         var main = monitors.FirstOrDefault(m => m.Main).Id ?? monitors.FirstOrDefault().Id;
         if (monitors.All(m => m.Id != wallMonitor)) wallMonitor = main;
         var shown = wallMonitor is null ? w : w.For(wallMonitor);
@@ -170,7 +170,7 @@ public sealed class SettingsWindow : NovaWindow
         var next = Make.Button("Otra variación", () => Wallpapers.Next(wallMonitor), "Primary", "\uE8B1"); next.IsEnabled = shown.Mode is WallpaperMode.Generated or WallpaperMode.Folder;
         bool film = w.Mode == WallpaperMode.Video || monitors.Any(m => w.For(m.Id).Mode == WallpaperMode.Video);
         return Page("Fondos", "Los fondos de NOVA se dibujan a la resolución exacta de cada monitor.",
-            screens.Length > 1 ? Toggle("Uno distinto en cada monitor", each ? "Elige un monitor y, debajo, su fondo." : "Podrás elegir el fondo de cada pantalla por separado.", w.DifferentPerMonitor, v => { w.DifferentPerMonitor = v; wallMonitor = null; _ = Wallpapers.ApplyAsync(w); Dispatcher.BeginInvoke(Refresh); }, false) : new Grid(),
+            screens.Count > 1 ? Toggle("Uno distinto en cada monitor", each ? "Elige un monitor y, debajo, su fondo." : "Podrás elegir el fondo de cada pantalla por separado.", w.DifferentPerMonitor, v => { w.DifferentPerMonitor = v; wallMonitor = null; _ = Wallpapers.ApplyAsync(w); Dispatcher.BeginInvoke(Refresh); }, false) : new Grid(),
             each ? pick : new Grid(), grid,
             Make.Row(8, next,
                 Make.Button("Usar una imagen…", () => File("Imágenes|*.jpg;*.jpeg;*.png;*.bmp;*.webp", WallpaperMode.Image), "Soft", "\uEB9F"),
@@ -186,11 +186,11 @@ public sealed class SettingsWindow : NovaWindow
 
     UIElement DockPage()
     {
-        var d = L.Dock; var screens = System.Windows.Forms.Screen.AllScreens;
+        var d = L.Dock; var screens = Displays.All;
         return Page("Dock", "Arrastra aplicaciones, carpetas o archivos encima para añadirlos. Arrastra dentro para reordenar.",
             Toggle("Mostrar el dock", null, d.Enabled, v => d.Enabled = v),
             Choice("Posición", null, [("Abajo", DockEdge.Bottom), ("Arriba", DockEdge.Top), ("Izquierda", DockEdge.Left), ("Derecha", DockEdge.Right)], d.Edge, v => d.Edge = v),
-            screens.Length > 1 ? Choice("Monitor", null, [.. screens.Select((s, i) => ($"{i + 1} · {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (principal)" : "")}", i))], d.Monitor, v => d.Monitor = v) : new Grid(),
+            screens.Count > 1 ? Choice("Monitor", "Si se desconecta, el dock pasa al principal hasta que vuelva.", [.. screens.Select((s, i) => ($"{i + 1} · {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (principal)" : "")}", s.Key))], d.Screen, v => d.Screen = v) : new Grid(),
             Choice("Ocultar", "Inteligente: se aparta solo cuando una ventana lo tapa.", [("Nunca", DockHide.Never), ("Inteligente", DockHide.Smart), ("Siempre", DockHide.Always)], d.Hide, v => d.Hide = v),
             Range("Tamaño de los iconos", null, 28, 84, d.IconSize, v => $"{v:0} px", v => d.IconSize = v, 2),
             Range("Ampliación al pasar el ratón", null, 1, 2, d.Magnify, v => $"{v:0.00}×", v => d.Magnify = Math.Round(v, 2), 0.05),

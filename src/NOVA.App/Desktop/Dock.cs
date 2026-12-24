@@ -288,8 +288,8 @@ public sealed class DockWindow : Window
 
     public void Place()
     {
-        var screens = System.Windows.Forms.Screen.AllScreens;
-        var screen = S.Monitor < screens.Length ? screens[S.Monitor] : System.Windows.Forms.Screen.PrimaryScreen!;
+        if (!IsLoaded) return;
+        var screen = Displays.Find(S.Screen) ?? Displays.Primary;
         area = screen.WorkingArea; monitor = screen.Bounds;
         double size = S.IconSize, thick = size + 22, grow = size * (S.Magnify - 1), across = thick + S.Margin + grow + 44;
         double along = (size + 10) * slots.Count + 80 + (S.ShowStatus ? BellShown ? 160 : 100 : 0) + grow * 4 + 40 * S.Items.Count(i => i.Separator);

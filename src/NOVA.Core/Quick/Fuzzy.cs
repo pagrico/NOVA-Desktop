@@ -8,14 +8,15 @@ public static class Fuzzy
     /// <summary>Quita acentos y mayúsculas. Se calcula una vez por elemento, no en cada pulsación.</summary>
     public static string Fold(string text)
     {
+        if (Ascii.IsValid(text)) return text.ToLowerInvariant(); // lo habitual: sin acentos que separar
         var sb = new StringBuilder(text.Length);
         foreach (var c in text.Normalize(NormalizationForm.FormD)) if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(c));
         return sb.ToString();
     }
 
-    /// <summary>0 = no coincide. Igual &gt; empieza por &gt; palabra empieza por &gt; iniciales &gt; contiene &gt; letras en orden.</summary>
     public static bool HasWords(string name, string query) => Fold(name) is var folded && Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).All(folded.Contains);
 
+    /// <summary>0 = no coincide. Igual &gt; empieza por &gt; palabra empieza por &gt; iniciales &gt; contiene &gt; letras en orden.</summary>
     public static int Score(string folded, string query)
     {
         if (query.Length == 0) return 1;

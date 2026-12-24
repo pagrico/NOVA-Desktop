@@ -37,7 +37,7 @@ static class SystemMonitor
         nint C(string path) => PdhAddEnglishCounter(query, path, 0, out var c) == 0 ? c : 0;
         nint gpu = C(@"\GPU Engine(*)\Utilization Percentage"), read = C(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec"), write = C(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
         GetSystemTimes(out var i0, out var k0, out var u0);
-        var (d0, up0) = Net(); long t0 = Environment.TickCount64;
+        var net = Net(); long t0 = Environment.TickCount64;
         PdhCollectQueryData(query);
         try
         {
@@ -48,9 +48,10 @@ static class SystemMonitor
                 (i0, k0, u0) = (i1, k1, u1);
                 var mem = new MEMORYSTATUSEX { len = Marshal.SizeOf<MEMORYSTATUSEX>() }; GlobalMemoryStatusEx(ref mem);
                 PdhCollectQueryData(query);
-                var (d1, up1) = Net(); long t1 = Environment.TickCount64; double s = Math.Max(0.1, (t1 - t0) / 1000.0);
-                var sample = new SystemSample(Math.Clamp(cpu, 0, 100), mem.load, (long)(mem.total - mem.avail), (long)mem.total, Gpu(gpu), Math.Max(0, d1 - d0) / s, Math.Max(0, up1 - up0) / s, One(read), One(write));
-                (d0, up0, t0) = (d1, up1, t1);
+                var before = net; net = Net(); long t1 = Environment.TickCount64, down = 0, up = 0; double s = Math.Max(0.1, (t1 - t0) / 1000.0);
+                foreach (var (id, n) in net) if (before.TryGetValue(id, out var b)) { down += Math.Max(0, n.Down - b.Down); up += Math.Max(0, n.Up - b.Up); } // uno recién conectado no cuenta de golpe todo lo suyo
+                var sample = new SystemSample(Math.Clamp(cpu, 0, 100), mem.load, (long)(mem.total - mem.avail), (long)mem.total, Gpu(gpu), down / s, up / s, One(read), One(write));
+                t0 = t1;
                 Listeners?.Invoke(sample);
             }
         }
@@ -82,19 +83,22 @@ static class SystemMonitor
         finally { Marshal.FreeHGlobal(buffer); }
     }
 
-    static (long Down, long Up) Net()
+    static NetworkInterface[] adapters = []; static long adaptersRead;
+    static Dictionary<string, (long Down, long Up)> Net()
     {
-        long d = 0, u = 0;
+        var all = new Dictionary<string, (long, long)>();
         try
         {
-            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            // Buscar los adaptadores cuesta mucho más que leer sus contadores: se repite cada 30 s.
+            if (adaptersRead == 0 || Environment.TickCount64 - adaptersRead > 30_000)
             {
                 // Solo adaptadores con puerta de enlace: los virtuales contarían el mismo tráfico dos veces.
-                if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.GetIPProperties().GatewayAddresses.Count == 0) continue;
-                var s = n.GetIPStatistics(); d += s.BytesReceived; u += s.BytesSent;
+                adapters = [.. NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.GetIPProperties().GatewayAddresses.Count > 0)];
+                adaptersRead = Environment.TickCount64;
             }
+            foreach (var n in adapters) { var s = n.GetIPStatistics(); all[n.Id] = (s.BytesReceived, s.BytesSent); }
         }
-        catch (NetworkInformationException) { }
-        return (d, u);
+        catch (NetworkInformationException) { adaptersRead = 0; } // se desconectó un adaptador
+        return all;
     }
 }

@@ -10,7 +10,6 @@ using Windows.UI.Composition;
 using Windows.UI.Composition.Desktop;
 using WinRT;
 using Rectangle = System.Drawing.Rectangle;
-using Screen = System.Windows.Forms.Screen;
 
 namespace Nova.App.Desktop;
 
@@ -31,8 +30,8 @@ sealed class LiveWallpaper
     /// <summary>Los monitores donde se ve el escritorio: ninguno con algo a pantalla completa delante (un juego, una película), y si no, los que no tape una ventana.</summary>
     static List<Rectangle> Visible(nint front, IReadOnlyList<Rectangle> monitors)
     {
-        if (Screen.AllScreens.Any(s => WindowTracker.IsFullscreen(front, s.Bounds))) return [];
-        var open = monitors.Select(m => (Bounds: m, Work: Screen.FromRectangle(m).WorkingArea)).ToList();
+        var screens = Displays.All; if (screens.Any(s => WindowTracker.IsFullscreen(front, s.Bounds))) return [];
+        var open = monitors.Select(m => (Bounds: m, Work: screens.FirstOrDefault(s => s.Bounds == m)?.WorkingArea ?? m)).ToList();
         Native.EnumWindows((h, _) =>
         {
             if (WindowTracker.Hides(h) && Native.GetWindowRect(h, out var r)) open.RemoveAll(m => r.Left <= m.Work.Left && r.Top <= m.Work.Top && r.Right >= m.Work.Right && r.Bottom >= m.Work.Bottom);
@@ -51,7 +50,7 @@ sealed class LiveWallpaper
         public Film(string file, Compositor compositor, Dispatcher dispatcher, Action failed)
         {
             player.CommandManager.IsEnabled = false; // que no salga como música en los controles multimedia
-            var biggest = Screen.AllScreens.MaxBy(s => s.Bounds.Width * s.Bounds.Height)!.Bounds; player.SetSurfaceSize(new(biggest.Width, biggest.Height));
+            var biggest = Displays.All.MaxBy(s => s.Bounds.Width * s.Bounds.Height)!.Bounds; player.SetSurfaceSize(new(biggest.Width, biggest.Height));
             surface = player.GetSurface(compositor); Brush = compositor.CreateSurfaceBrush(surface.CompositionSurface); Brush.Stretch = CompositionStretch.UniformToFill;
             Layer = compositor.CreateContainerVisual(); Layer.Opacity = 0;
             player.MediaFailed += (_, e) => { Log.Info($"Fondo animado: {e.Error} {e.ErrorMessage}"); dispatcher.BeginInvoke(failed); };

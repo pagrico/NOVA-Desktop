@@ -102,11 +102,12 @@ sealed class NoticeWindow : Window
 
     void Place()
     {
-        var area = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea; var h = new WindowInteropHelper(this).EnsureHandle(); Native.MoveToMonitor(h, area); double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var area = Displays.Primary.WorkingArea; var h = new WindowInteropHelper(this).EnsureHandle(); Native.MoveToMonitor(h, area); double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         int width = (int)(Width * dpi), bottom = AtTop ? 0 : (int)((SidePanel.DockSpace - 12) * dpi); stack.VerticalAlignment = AtTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         Native.SetWindowPos(h, -1, AtLeft ? area.Left : area.Right - width, area.Top, width, area.Height - bottom, Native.SWP_NOACTIVATE);
     }
 
+    public static void Move() => open?.Place();
     public static void CloseAll() => open?.Close();
 
     /// <param name="press">Recibe el botón pulsado, o null si se pulsa el aviso.</param>

@@ -12,7 +12,8 @@ public sealed record FileEntry(string Path, string Name, bool IsDirectory, long 
 public static class DirectoryLister
 {
     /// <summary>Una sola pasada por el directorio: tamaño y fechas llegan con el nombre, sin consultas extra al disco.</summary>
-    public static IEnumerable<FileEntry> List(string path, bool recursive = false) =>
+    /// <param name="skip">Carpetas en las que no se entra.</param>
+    public static IEnumerable<FileEntry> List(string path, bool recursive = false, string[]? skip = null) =>
         new FileSystemEnumerable<FileEntry>(path, ToEntry, new EnumerationOptions
         {
             // En el nivel superior un "acceso denegado" debe verse; en recursivo se salta esa carpeta.
@@ -22,8 +23,14 @@ public static class DirectoryLister
         })
         {
             // No seguir uniones ni enlaces: evita ciclos y contar dos veces.
-            ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0,
+            ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 && !Skipped(e.FileName, skip),
         };
+
+    static bool Skipped(ReadOnlySpan<char> name, string[]? skip)
+    {
+        foreach (var s in skip ?? []) if (name.Equals(s, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 
     static FileEntry ToEntry(ref FileSystemEntry e) =>
         new(e.ToFullPath(), e.FileName.ToString(), e.IsDirectory, e.IsDirectory ? -1 : e.Length, e.LastWriteTimeUtc.LocalDateTime, e.Attributes);

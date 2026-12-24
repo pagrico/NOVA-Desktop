@@ -31,6 +31,9 @@ public sealed class DockSettings
     public bool ShowMenu { get; set; } = true;
     public bool ShowStatus { get; set; } = true;
     public bool ShowPreviews { get; set; } = true;
+    /// <summary>Identificador del monitor; vacío: el principal.</summary>
+    public string Screen { get; set; } = "";
+    /// <summary>Solo para convertir ajustes anteriores a la 1.0.19, que guardaban el número de orden: Windows lo cambia al conectar y desconectar pantallas.</summary>
     public int Monitor { get; set; }
     public List<DockItem> Items { get; set; } = [];
 }
@@ -39,6 +42,8 @@ public sealed class WidgetSettings
 {
     public string Type { get; set; } = "";
     public bool Enabled { get; set; }
+    /// <summary>Como en <see cref="DockSettings"/>.</summary>
+    public string Screen { get; set; } = "";
     public int Monitor { get; set; }
     /// <summary>Casillas de <see cref="WidgetGrid"/>. Cols 0: aún sin colocar.</summary>
     public int Col { get; set; }
@@ -123,6 +128,8 @@ public sealed class Look
     public bool AutoHideTaskbar { get; set; }
     public DockSettings Dock { get; set; } = new();
     public List<WidgetSettings> Widgets { get; set; } = [];
+    /// <summary>Casillas con las que se hizo el diseño de cada monitor. Se mantienen aunque cambie la resolución o la escala.</summary>
+    public Dictionary<string, GridSize> Grids { get; set; } = [];
     public WallpaperSettings Wallpaper { get; set; } = new();
 }
 

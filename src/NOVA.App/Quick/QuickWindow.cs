@@ -86,7 +86,9 @@ public sealed class QuickWindow : Window
 
     async Task UpdateAsync()
     {
-        int mine = ++version; var text = box.Text.Trim(); var usage = App.Settings.Usage; var clips = ClipboardHistory.Items.ToList(); var copy = new Dictionary<string, int>(usage);
+        int mine = ++version; var text = box.Text.Trim();
+        if (IsMenu && text.Length == 0) { results = []; list.Items.Clear(); ShowBody(); return; } // se ve la portada, no la lista
+        var usage = App.Settings.Usage; var clips = ClipboardHistory.Items.ToList(); var copy = new Dictionary<string, int>(usage);
         var found = await Task.Run(() => Search(text, copy, clips));
         if (mine != version) return; // ya se ha escrito otra letra
         results = found; list.Items.Clear();

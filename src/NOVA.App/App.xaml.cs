@@ -42,7 +42,7 @@ public partial class App : Application
         Hub.DisplayChanged += () => ScreensChanged(true);
         Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => { ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }); };
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) ) ScreensChanged(false); };
-        CreateTray(); RegisterHotkeys(null); WatchDownloads(); Arrange.WindowManager.Start();
+        CreateTray(); RegisterHotkeys(null); WatchDownloads(); Arrange.WindowManager.Start(); Connect.PhoneInbox.Start();
         triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { CheckTriggers(); Arrange.WindowManager.Remember(Native.GetForegroundWindow()); Clips.ClipboardHistory.Tick(); }, Dispatcher);
         _ = Task.Run(CleanTemp);
         SessionEnding += (_, _) => { FlushSettings(); Clips.ClipboardHistory.Flush(); };

@@ -18,7 +18,7 @@ namespace Nova.App.Connect;
 public sealed class ConnectWindow : NovaWindow
 {
     static ConnectSettings S => App.Settings.Connect; nint Handle => new WindowInteropHelper(this).Handle;
-    readonly StackPanel drives = new(), places = new(), devices = new(), near = new(); readonly TextBox address = new() { Tag = "\\\\equipo\\carpeta o 192.168.1.20", MinWidth = 260 }; readonly TextBlock nearAbout = Make.Text("", 12.5, dim: true, wrap: true); readonly Button look; readonly ContentControl body = new() { Focusable = false }; readonly UIElement main;
+    readonly StackPanel drives = new(), phone = new(), places = new(), devices = new(), near = new(); readonly TextBox address = new() { Tag = "\\\\equipo\\carpeta o 192.168.1.20", MinWidth = 260 }; readonly TextBlock nearAbout = Make.Text("", 12.5, dim: true, wrap: true); readonly Button look; readonly ContentControl body = new() { Focusable = false }; readonly UIElement main;
     CancellationTokenSource? scan; List<Neighbour>? found; int turn;
 
     protected override string DockId => "nova:connect";
@@ -26,12 +26,12 @@ public sealed class ConnectWindow : NovaWindow
     {
         Icon = App.IconImage; MinWidth = 720; MinHeight = 460; look = Make.Button("Buscar equipos", Look, "Soft", "\uE721"); AutomationProperties.SetName(address, "Dirección de la carpeta o del equipo"); address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Add(); } };
         nearAbout.Text = NearText; nearAbout.Margin = new(4, 0, 4, 0); var all = new StackPanel { Margin = new(24, 4, 24, 28), MaxWidth = 1100 }; void Section(string title, UIElement? action, UIElement content) { var t = Make.Text(title, 17, bold: true); t.VerticalAlignment = VerticalAlignment.Center; var h = action is null ? (FrameworkElement)t : Make.Sides(t, action); h.Margin = new(4, all.Children.Count == 0 ? 4 : 26, 4, 10); all.Children.Add(h); all.Children.Add(content); }
-        Section("Unidades", Make.Icon("\uE72C", "Volver a mirar (F5)", Refresh, 13), drives); Section("Carpetas de la red y guardadas", Make.Row(6, address, Make.Button("Añadir", Add), Make.Icon("\uE8B7", "Guardar una carpeta de este equipo", () => { if (Dialogs.PickFolder("Guardar una carpeta") is { } f) Save(f); })), places);
+        Section("Unidades", Make.Icon("\uE72C", "Volver a mirar (F5)", Refresh, 13), drives); Section("Desde el móvil, estés donde estés", null, phone); Section("Carpetas de la red y guardadas", Make.Row(6, address, Make.Button("Añadir", Add), Make.Icon("\uE8B7", "Guardar una carpeta de este equipo", () => { if (Dialogs.PickFolder("Guardar una carpeta") is { } f) Save(f); })), places);
         Section("Aparatos conectados", Make.Button("Bluetooth…", App.ToggleCenter, "", "\uE702"), devices); Section("Equipos en tu red", look, Make.Column(10, nearAbout, near)); main = Make.Scroll(all); body.Content = main; Content = body;
-        App.DrivesChanged += Refresh; App.SettingsChanged += Places; Closed += (_, _) => { App.DrivesChanged -= Refresh; App.SettingsChanged -= Places; scan?.Cancel(); }; Refresh();
+        App.DrivesChanged += Refresh; App.SettingsChanged += Places; App.SettingsChanged += Phone; PhoneInbox.Changed += Phone; Closed += (_, _) => { App.DrivesChanged -= Refresh; App.SettingsChanged -= Places; App.SettingsChanged -= Phone; PhoneInbox.Changed -= Phone; scan?.Cancel(); }; Refresh();
     }
     const string NearText = "Al pulsar «Buscar equipos», NOVA pregunta a tu red local quién está encendido y cómo se llama. No entra en ningún equipo ni envía nada fuera de tu red.";
-    void Refresh() { Drives(); Places(); _ = DevicesAsync(); }
+    void Refresh() { Drives(); Phone(); Places(); _ = DevicesAsync(); }
     async void Drives() { try { await DrivesAsync(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AggregateException) { Log.Error("Unidades", ex); } }
 
     // ---------- Piezas ----------
@@ -73,6 +73,36 @@ public sealed class ConnectWindow : NovaWindow
         if (ok) App.Notify("Ya puedes desconectarla", $"{d.Name} ({d.Root.TrimEnd('\\')}) se ha expulsado."); else Dialogs.Error(this, "No se ha podido expulsar", "Algo la está usando. Cierra los archivos y programas abiertos en ella y vuelve a probar."); Refresh();
     }
     async Task DisconnectAsync(string name) { Fail("No se ha podido desconectar", await Network.DisconnectAsync(name)); Refresh(); }
+
+    // ---------- El móvil ----------
+
+    int phoneTurn;
+    async void Phone()
+    {
+        int mine = ++phoneTurn; var clouds = await Task.Run(PhoneInbox.Clouds); bool ok = S.Inbox.Length > 0 && await Task.Run(() => Directory.Exists(S.Inbox)); if (mine != phoneTurn) return; phone.Children.Clear();
+        var closed = clouds.Where(c => c.Path is null && c.Exe is not null).Select(c => Make.Button("Abrir " + c.Name, () => _ = WakeAsync(c), "Soft"));
+        if (S.Inbox.Length == 0)
+        {
+            var about = Make.Text("Lo que subas desde el móvil a una carpeta de tu nube llegará solo a este equipo, sin compartir Wi-Fi ni Bluetooth. Si está apagado, lo recogerá al encenderse.", 12, dim: true, wrap: true);
+            phone.Children.Add(Line("\uE8EA", "Recibir archivos del móvil", about, null, null, [.. clouds.Where(c => c.Path is not null).Select(c => Make.Button("Usar " + c.Name, () => Activate(Path.Combine(c.Path!, Inbox.Folder)), "Primary")), .. closed, Make.Button("Otra carpeta…", () => { if (Dialogs.PickFolder("Elige una carpeta que se sincronice con tu móvil") is { } f) Activate(f); })])); return;
+        }
+        var last = PhoneInbox.Last is var (name, when) ? $"Último: {name}, {NoticeSettings.Ago(when, DateTime.Now)}" : $"Se guarda en {PhoneInbox.To}"; var words = Make.Text(last, 12, dim: true); words.TextTrimming = TextTrimming.CharacterEllipsis;
+        phone.Children.Add(Line("\uE8EA", $"Buzón «{Path.GetFileName(S.Inbox)}»", Make.Column(2, words, State(ok && PhoneInbox.Problem is null, !ok ? "La carpeta de la nube no está disponible: abre su aplicación" : PhoneInbox.Problem ?? (PhoneInbox.Busy ? "Recogiendo…" : "Esperando archivos"))), null, null, [.. ok ? [] : closed, Make.Button("Ver lo recibido", ShowReceived), Make.Button("Cómo enviar…", How, "Soft"),
+            More(() => Make.Menu(Make.Item("Recoger ahora", () => _ = PhoneInbox.LookNowAsync(), "\uE72C", enabled: ok), Make.Item("Guardar en otra carpeta…", SaveElsewhere, "\uE8DA"), new Separator(), Make.Item("Dejar de recibir", () => { S.Inbox = ""; App.SaveSettings(); App.RaiseSettings(); }, "\uE711")))]));
+    }
+    void ShowReceived() { try { Directory.CreateDirectory(PhoneInbox.To); App.OpenFiles(PhoneInbox.To); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Dialogs.Error(this, "No se puede abrir", ex.Message); } }
+    void How() => Dialogs.Ask(this, "Enviar desde el móvil", $"1. En la foto o el documento, pulsa Compartir y elige la aplicación de tu nube con la misma cuenta que usas aquí.\n2. Elige la carpeta «{Path.GetFileName(S.Inbox)}» y súbelo.\n\nNOVA lo guardará en {PhoneInbox.To} y te avisará.", "Entendido");
+    void SaveElsewhere() { if (Dialogs.PickFolder("Dónde guardar lo que llega del móvil") is not { } f) return; if (Inbox.Overlaps(S.Inbox, f)) { Dialogs.Error(this, "Elige otra carpeta", "Esa es la carpeta de la que se recogen los archivos."); return; } S.InboxTo = f; App.SaveSettings(); App.RaiseSettings(); }
+    void Activate(string folder)
+    {
+        if (Inbox.Overlaps(folder, PhoneInbox.To)) { Dialogs.Error(this, "Elige otra carpeta", "Ahí es donde se guarda lo que llega."); return; }
+        if (!Dialogs.Confirm(this, "Recibir archivos del móvil", $"NOVA usará la carpeta «{folder}». Todo lo que haya o llegue ahí pasará a {PhoneInbox.To} y se quitará de la nube, donde quedará en su papelera.", "Activar")) return;
+        try { Directory.CreateDirectory(folder); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Dialogs.Error(this, "No se ha podido crear la carpeta", ex.Message); return; }
+        S.Inbox = folder; App.SaveSettings(); App.RaiseSettings(); _ = PhoneInbox.LookNowAsync(); How();
+    }
+    /// <summary>La nube tarda unos segundos en estar lista después de abrir su aplicación.</summary>
+    async Task WakeAsync(Cloud c)
+    { Launch.Open(c.Exe!); for (int i = 0; i < 20 && IsLoaded; i++) { await Task.Delay(1500); if ((await Task.Run(PhoneInbox.Clouds)).Any(x => x.Name == c.Name && x.Path is not null)) break; } if (IsLoaded) Refresh(); }
 
     // ---------- Carpetas guardadas ----------
 

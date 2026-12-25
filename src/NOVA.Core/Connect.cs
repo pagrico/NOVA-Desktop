@@ -4,7 +4,14 @@ namespace Nova.Core;
 
 /// <summary>Una carpeta o un equipo de la red que se quiere tener a mano.</summary>
 public sealed class ConnectPlace { public string Name { get; set; } = ""; public string Path { get; set; } = ""; }
-public sealed class ConnectSettings { public List<ConnectPlace> Places { get; set; } = []; }
+public sealed class ConnectSettings
+{
+    public List<ConnectPlace> Places { get; set; } = [];
+    /// <summary>La carpeta de la nube donde el móvil deja archivos; vacía si no se usa.</summary>
+    public string Inbox { get; set; } = "";
+    /// <summary>Dónde se guarda lo que llega; vacía, en Descargas.</summary>
+    public string InboxTo { get; set; } = "";
+}
 
 public static class NetPath
 {

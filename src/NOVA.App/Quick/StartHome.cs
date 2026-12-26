@@ -31,7 +31,7 @@ sealed class StartHome : DockPanel
 
     Button Do(string glyph, string name, Action run) => Make.Icon(glyph, name, () => { hide(); run(); }, 16);
     void Open(string path) { hide(); App.Settings.Usage[path] = App.Settings.Usage.GetValueOrDefault(path) + 1; App.SaveSettings(); Run(path); }
-    public static void Run(string path) { if (Directory.Exists(path)) App.OpenFiles(path); else Launch.Open(path); }
+    public static async void Run(string path) { if (await NetPath.FolderExists(path)) App.OpenFiles(path); else Launch.Open(path); }
     public void FocusFirst() => body.MoveFocus(new(FocusNavigationDirection.First));
 
     public void Refresh()
@@ -108,7 +108,7 @@ sealed class StartHome : DockPanel
         return b;
     }
 
-    public static async Task Load(Image i, string path, int size) => i.Source = Directory.Exists(path) ? FolderArt.Image : await Icons.LoadAsync(path, size);
+    public static async Task Load(Image i, string path, int size) => i.Source = await NetPath.FolderExists(path) ? FolderArt.Image : await Icons.LoadAsync(path, size);
 
     // ---------- Todas las aplicaciones ----------
 

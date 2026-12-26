@@ -69,6 +69,11 @@ static class Native
         if (!System.Windows.Forms.Screen.FromHandle(h).Bounds.Contains(area.Location)) SetWindowPos(h, 0, area.Left + 10, area.Top + 10, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
+    /// <summary>Alt+F4 no destruye las piezas del escritorio (dock, widgets, menú): se quedarían sin volver hasta reiniciar NOVA.</summary>
+    /// <param name="instead">Lo que hace en su lugar; null: nada.</param>
+    public static void NoUserClose(System.Windows.Window w, Action? instead = null) => w.SourceInitialized += (_, _) =>
+        System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(w).Handle)!.AddHook((nint _, int msg, nint wp, nint _, ref bool handled) => { if (msg == 0x112 && (wp & 0xFFF0) == 0xF060) { handled = true; instead?.Invoke(); } return 0; }); // WM_SYSCOMMAND, SC_CLOSE
+
     /// <summary>Ventana abierta pero sin dibujar, para colocarla antes de que se vea.</summary>
     public static void Cloak(nint h, bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(h, 13, ref v, 4); }
 

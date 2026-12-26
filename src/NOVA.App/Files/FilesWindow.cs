@@ -75,7 +75,7 @@ public sealed class FilesWindow : NovaWindow
         tab.Header.Click += (_, _) => Activate(tab);
         tab.Header.MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) CloseTab(tab); };
         tab.Header.ContextMenu = Make.Menu(Make.Item("Duplicar", () => AddTab(tab.Main.Location), "\uE8C8"), Make.Item("Mover a la izquierda", () => MoveTab(tab, -1), "\uE76B"), Make.Item("Mover a la derecha", () => MoveTab(tab, 1), "\uE76C"), new Separator(),
-            Make.Item("Cerrar", () => CloseTab(tab), "\uE711", "Ctrl+W"), Make.Item("Cerrar las demás", () => { foreach (var t in tabs.Where(t => t != tab).ToList()) CloseTab(t); }));
+            Make.Item("Cerrar", () => CloseTab(tab), "\uE711", "Ctrl+W"), Make.Item("Cerrar las demás", () => { foreach (var t in tabs.Where(t => t != tab).ToList()) CloseTab(t); }), Make.Item("Volver a abrir la última cerrada", Reopen, "\uE7A7", "Ctrl+Mayús+T"));
         Point? grab = null;
         tab.Header.PreviewMouseLeftButtonDown += (_, e) => grab = e.GetPosition(tabStrip);
         tab.Header.PreviewMouseMove += (_, e) =>
@@ -150,12 +150,14 @@ public sealed class FilesWindow : NovaWindow
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => tab.Active.FocusList());
     }
 
+    readonly Stack<string> closed = new();
+    void Reopen() { if (closed.TryPop(out var path)) AddTab(path); }
     void CloseTab(Tab tab)
     {
         int at = tabs.IndexOf(tab);
         if (at < 0) return;
         if (tabs.Count == 1) { Close(); return; }
-        tabs.RemoveAt(at); tabStrip.Children.Remove(tab.Header);
+        closed.Push(tab.Main.Location); tabs.RemoveAt(at); tabStrip.Children.Remove(tab.Header);
         tab.Main.Close(); tab.Second?.Close();
         if (tab == current) Activate(tabs[Math.Min(at, tabs.Count - 1)]);
     }
@@ -191,7 +193,8 @@ public sealed class FilesWindow : NovaWindow
             MenuItem V(string t, FileView v, string g, string k) => Make.Item(t, () => Pane.SetView(v), g, k, check: Pane.View == v);
             Make.Menu(V("Detalles", FileView.Details, "\uE8FD", "Ctrl+1"), V("Compacta", FileView.Compact, "\uE8EF", "Ctrl+2"), V("Iconos", FileView.Icons, "\uE80A", "Ctrl+3"), V("Galería", FileView.Gallery, "\uE91B", "Ctrl+4"), new Separator(),
                 Make.Item("Panel de vista previa", TogglePreview, gesture: "Ctrl+P", check: App.Settings.Files.ShowPreview), Make.Item("Dos paneles", ToggleSplit, gesture: "Ctrl+D", check: current?.Second is not null),
-                Make.Item("Archivos ocultos", () => { App.Settings.Files.ShowHidden ^= true; App.SaveSettings(); _ = Pane.ReloadAsync(); }, gesture: "Ctrl+H", check: App.Settings.Files.ShowHidden)).OpenBelow(view);
+                Make.Item("Archivos ocultos", () => { App.Settings.Files.ShowHidden ^= true; App.SaveSettings(); _ = Pane.ReloadAsync(); }, gesture: "Ctrl+H", check: App.Settings.Files.ShowHidden),
+                Make.Item("Tamaño de las carpetas", () => { App.Settings.Files.FolderSizes ^= true; App.SaveSettings(); _ = Pane.ReloadAsync(); }, check: App.Settings.Files.FolderSizes)).OpenBelow(view);
         }, "", "\uE80A");
         sort = Make.Button("Ordenar", () => Pane.SortMenu().OpenBelow(sort), "", "\uE8CB");
         tools = Make.Button("Herramientas", () =>
@@ -276,6 +279,7 @@ public sealed class FilesWindow : NovaWindow
         switch (key, mods)
         {
             case (Key.T, ModifierKeys.Control): AddTab(FilePane.HomePath); break;
+            case (Key.T, ModifierKeys.Control | ModifierKeys.Shift): Reopen(); break;
             case (Key.W, ModifierKeys.Control): CloseTab(current); break;
             case (Key.N, ModifierKeys.Control): new FilesWindow(Pane.Location).Show(); break;
             case (Key.Tab, ModifierKeys.Control): Activate(tabs[(tabs.IndexOf(current) + 1) % tabs.Count]); break;

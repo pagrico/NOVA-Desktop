@@ -35,11 +35,13 @@ static class Notices
         try
         {
             Remember(n); Unread++; UnreadChanged?.Invoke();
-            var mode = S.ModeOf(n.App, DateTime.Now.Hour); if (mode == NoticeMode.HistoryOnly) return;
+            var mode = S.ModeOf(n.App, DateTime.Now.Hour); if (mode == NoticeMode.HistoryOnly || S.QuietFullscreen && Busy()) return;
             NoticeWindow.Show(mode == NoticeMode.Private ? n with { Title = "Notificación nueva", Text = "" } : n, await ImageAsync(n), buttons, b => _ = Open(n, b));
         }
         catch (Exception ex) { Log.Error("Mostrar notificación", ex); }
     }
+
+    static bool Busy() { var screen = Displays.Primary.Bounds; return WindowTracker.IsFullscreen(WindowTracker.TopOn(screen, Native.GetForegroundWindow()), screen); }
 
     /// <summary>Aviso de la propia NOVA.</summary>
     public static void Own(string title, string text, Action? click) => NoticeWindow.Show(new(0, "", "NOVA", title, text, DateTime.Now), App.IconImage, [], _ => click?.Invoke());

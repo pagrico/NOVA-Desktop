@@ -98,11 +98,21 @@ public class ToolTests
         t.Write(@"l\a.txt", "12345"); t.Write(@"l\s\b.txt", "123"); t.Write(@"r\a.txt", "12345"); t.Write(@"r\c.txt", "1"); Directory.CreateDirectory(t[@"l\v\v2"]);
         File.SetLastWriteTime(t[@"r\a.txt"], DateTime.Now.AddDays(-3));
         var n = await SpaceAnalyzer.AnalyzeAsync(t["l"], null, default);
-        Assert.Equal((8, 2), (n.Size, n.Files));
+        Assert.Equal((8, 2), (n.Size, n.Files)); Assert.Equal(8, SpaceAnalyzer.Total(t["l"], default));
+        Assert.Throws<OperationCanceledException>(() => SpaceAnalyzer.Total(t["l"], new(true))); // al cambiar de carpeta se deja a medias
         Assert.Equal([t[@"l\v\v2"], t[@"l\v"]], await SpaceAnalyzer.EmptyFoldersAsync(t["l"], default));
         async Task<CompareState> A(bool hash) => (await FolderCompare.RunAsync(t["l"], t["r"], hash, default)).Single(i => i.Relative == "a.txt").State;
         Assert.Equal(CompareState.Different, await A(false));
         Assert.Equal(CompareState.Same, await A(true));
+    }
+
+    [Fact]
+    public void Each_folder_keeps_its_own_look()
+    {
+        var f = new Nova.Core.FilesSettings(); for (int i = 0; i < 310; i++) f.Remember(new() { Path = $@"C:\{i}" });
+        f.Remember(new() { Path = @"c:\309", Sort = Nova.Core.SortKey.Size, Descending = true });
+        Assert.Equal(300, f.Looks.Count); Assert.Null(f.LookOf(@"C:\5")); Assert.Equal(Nova.Core.SortKey.Size, f.LookOf(@"C:\309")!.Sort);
+        f.RememberLooks = false; Assert.Null(f.LookOf(@"C:\309"));
     }
 
     [Fact]

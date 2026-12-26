@@ -31,7 +31,9 @@ public sealed class DockSettings
     public bool ShowMenu { get; set; } = true;
     public bool ShowStatus { get; set; } = true;
     public bool ShowPreviews { get; set; } = true;
-    /// <summary>Identificador del monitor; vacío: el principal.</summary>
+    /// <summary>Un dock en cada monitor, como la barra de Windows.</summary>
+    public bool AllScreens { get; set; } = true;
+    /// <summary>Identificador del monitor cuando solo se quiere en uno; vacío: el principal.</summary>
     public string Screen { get; set; } = "";
     /// <summary>Solo para convertir ajustes anteriores a la 1.0.19, que guardaban el número de orden: Windows lo cambia al conectar y desconectar pantallas.</summary>
     public int Monitor { get; set; }
@@ -155,8 +157,20 @@ public sealed class TodoItem
     public bool Done { get; set; }
 }
 
+public enum SortKey { Name, Date, Kind, Size, Packed, Ratio, Folder }
+/// <summary>Cómo se dejó una carpeta: vista y orden.</summary>
+public sealed class FolderLook { public string Path { get; set; } = ""; public FileView View { get; set; } public SortKey Sort { get; set; } public bool Descending { get; set; } }
+
 public sealed class FilesSettings
 {
+    /// <summary>Cada carpeta conserva su vista y su orden.</summary>
+    public bool RememberLooks { get; set; } = true;
+    /// <summary>La última que se ha cambiado, al final. Solo las 300 más recientes.</summary>
+    public List<FolderLook> Looks { get; set; } = [];
+    public FolderLook? LookOf(string path) => RememberLooks ? Looks.FirstOrDefault(l => l.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) : null;
+    public void Remember(FolderLook look) { if (!RememberLooks) return; Looks.RemoveAll(l => l.Path.Equals(look.Path, StringComparison.OrdinalIgnoreCase)); Looks.Add(look); if (Looks.Count > 300) Looks.RemoveRange(0, Looks.Count - 300); }
+    /// <summary>Calcula lo que ocupa cada carpeta en la vista de detalles. Lee el disco: por eso se elige.</summary>
+    public bool FolderSizes { get; set; }
     public bool ShowHidden { get; set; }
     public bool ShowExtensions { get; set; } = true;
     public bool ShowPreview { get; set; } = true;

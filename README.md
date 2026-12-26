@@ -31,17 +31,17 @@ El instalador no está firmado con un certificado de pago, así que Windows pued
 
 **Del móvil al PC, estés donde estés.** En NOVA Connect eliges tu nube (Google Drive, OneDrive, Dropbox, iCloud u otra carpeta que se sincronice). Lo que subas desde el teléfono a la carpeta «NOVA Móvil» llega solo a Descargas → Del móvil, con un aviso, sin compartir Wi-Fi ni Bluetooth. Si el PC está apagado, se recoge al encenderlo.
 
-**NOVA Files.** Pestañas, dos paneles, vista previa (código, Markdown, imágenes, comprimidos…), galería, búsqueda con filtros, renombrado en lote, duplicados, mapa de espacio, comparación de carpetas y deshacer.
+**NOVA Files.** Pestañas, dos paneles, vista previa (código, Markdown, imágenes, comprimidos…), galería, búsqueda con filtros, renombrado en lote, duplicados, mapa de espacio, comparación de carpetas y deshacer. Cada carpeta recuerda su vista y su orden, puede enseñar lo que ocupan las carpetas, y Ctrl+Mayús+T recupera la última pestaña cerrada.
 
 **Comprimidos.** Entra en ZIP, 7Z, RAR, TAR, GZ, BZ2 y XZ sin extraer. Crea ZIP, TAR.GZ y 7Z. Protegido frente a rutas maliciosas y bombas de descompresión.
 
 **Menú de NOVA.** La tecla Windows abre un menú propio: aplicaciones fijadas (se ordenan arrastrando), recientes, todas las aplicaciones, carpetas, espacios y energía. Escribe y busca. Win+E, Win+L y el resto de combinaciones siguen igual, y Ctrl+Esc abre el Inicio de Windows.
 
-**En lugar de la barra de tareas.** El dock sustituye a la barra de Windows: vistas previas de las ventanas, *Finalizar tarea* con el botón derecho, reloj y aviso cuando una aplicación pide atención. Se desactiva en *Ajustes → Escritorio*, y al cerrar NOVA la barra vuelve sola.
+**En lugar de la barra de tareas.** El dock sustituye a la barra de Windows, con uno en cada monitor. Sale al llevar el ratón a cualquier punto del borde; Win+1…9 abre sus iconos, y una marca señala la aplicación en uso. Tiene vistas previas de las ventanas, *Finalizar tarea* con el botón derecho, reloj y aviso cuando una aplicación pide atención. Se desactiva en *Ajustes → Escritorio*, y al cerrar NOVA la barra vuelve sola. Si algo del escritorio no responde, *Reparar el escritorio* lo vuelve a montar.
 
 **Centro de control.** Windows+A o un clic en el reloj: volumen general y por aplicación, salida de audio, micrófono, Bluetooth, Wi-Fi, brillo y aplicaciones en segundo plano.
 
-**Notificaciones.** Los avisos de Windows con el diseño de NOVA, en la esquina que elijas, con sus botones y un historial por aplicación (Windows+N o la campana del dock). No molestar, horas tranquilas, contenido oculto y un trato distinto para cada aplicación. Se apagan en Ajustes y vuelven los de Windows.
+**Notificaciones.** Los avisos de Windows con el diseño de NOVA, en la esquina que elijas, con sus botones y un historial por aplicación (Windows+N o la campana del dock). No molestar, horas tranquilas, silencio mientras juegas o ves un vídeo a pantalla completa, contenido oculto y un trato distinto para cada aplicación. Se apagan en Ajustes y vuelven los de Windows.
 
 **Buscador.** Aplicaciones, archivos, carpetas, ajustes y acciones de NOVA y de Windows, cálculos, web e historial del portapapeles, por categorías y desde un atajo de teclado. Perdona erratas, recuerda lo reciente, admite favoritos (Ctrl+D) y Ctrl+K enseña qué hacer con cada resultado: abrir con otro programa, ver su carpeta, copiar la ruta…
 

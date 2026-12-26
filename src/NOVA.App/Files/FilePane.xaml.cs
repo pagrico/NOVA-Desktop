@@ -15,7 +15,6 @@ using Nova.Core.Files;
 
 namespace Nova.App.Files;
 
-public enum SortKey { Name, Date, Kind, Size, Packed, Ratio, Folder }
 
 /// <summary>Una carpeta abierta: navegación, lista y búsqueda. Las acciones sobre archivos están en FilePane.Actions.cs.</summary>
 public partial class FilePane : UserControl
@@ -78,7 +77,7 @@ public partial class FilePane : UserControl
         ApplyView();
     }
 
-    public void Close() { Theme.Changed -= OnTheme; loading.Cancel(); context.Alive = false; watcher?.Dispose(); }
+    public void Close() { Theme.Changed -= OnTheme; loading.Cancel(); measuring.Cancel(); trip++; context.Alive = false; watcher?.Dispose(); }
     void OnTheme() { if (IsHome) Home.Content = HomeView.Build(this); else _ = RebuildAsync(recreate: true); }
 
     // ---------- Navegación ----------
@@ -98,19 +97,27 @@ public partial class FilePane : UserControl
         _ = NavigateAsync(string.IsNullOrEmpty(parent) ? HomePath : parent, true, select: from);
     }
 
+    int trip;
     async Task NavigateAsync(string path, bool record, string? select = null)
     {
         path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
         if (path.Length == 2 && path[1] == ':') path += "\\";
-        if (!path.StartsWith("nova:") && File.Exists(path) && !ArchivePath.HasArchiveExtension(path)) { select = path; path = Path.GetDirectoryName(path)!; }
+        int mine = ++trip; bool slow = !path.StartsWith("nova:") && NetPath.Slow(path), file = false, folder = true;
+        if (slow)
+        {
+            // Mientras contesta el otro equipo se puede seguir usando la ventana; ir a otro sitio lo cancela.
+            Busy.Visibility = Visibility.Visible; (file, folder) = await Task.Run(() => (File.Exists(path), Directory.Exists(path))); if (mine != trip) return; Busy.Visibility = Visibility.Hidden;
+        }
+        else if (!path.StartsWith("nova:")) (file, folder) = (File.Exists(path), Directory.Exists(path));
+        if (file && !ArchivePath.HasArchiveExtension(path)) { folder = true; select = path; path = Path.GetDirectoryName(path)!; }
         if (record && Location.Length > 0 && !Location.Equals(path, StringComparison.OrdinalIgnoreCase)) { back.Push(Location); forward.Clear(); }
         Location = path;
         searching = false;
         SearchBox.Text = "";
         filterTimer.Stop();
-        ArchiveFile = null; ArchiveInner = "";
-        if (!path.StartsWith("nova:") && !Directory.Exists(path) && ArchivePath.TrySplit(path, out var a, out var inner)) { ArchiveFile = a; ArchiveInner = inner; }
-        BuildCrumbs();
+        ArchiveFile = null; ArchiveInner = ""; measuring.Cancel();
+        if (!folder && ArchivePath.TrySplit(path, out var a, out var inner)) { ArchiveFile = a; ArchiveInner = inner; }
+        Recall(); BuildCrumbs();
         backButton.IsEnabled = back.Count > 0; forwardButton.IsEnabled = forward.Count > 0; upButton.IsEnabled = !IsHome;
         ApplyView();
         LocationChanged?.Invoke();
@@ -118,9 +125,9 @@ public partial class FilePane : UserControl
         List.Visibility = IsHome ? Visibility.Collapsed : Visibility.Visible;
         if (IsHome) { StopWatching(); loading.Cancel(); entries = []; List.ItemsSource = null; Empty.Visibility = Visibility.Collapsed; Home.Content = HomeView.Build(this); Status.Text = ""; Busy.Visibility = Visibility.Hidden; return; }
         List.ItemsSource = null;
-        await ReloadAsync(select: select);
-        if (IsRealFolder) App.RememberRecent(path);
-        Watch();
+        await ReloadAsync(select: select); if (mine != trip) return;
+        if (IsRealFolder && folder) App.RememberRecent(path);
+        if (folder || ArchiveFile is not null) await WatchAsync(slow);
     }
 
     public async Task ReloadAsync(bool quiet = false, string? select = null)
@@ -148,7 +155,7 @@ public partial class FilePane : UserControl
             else loaded = await Task.Run(() => DirectoryLister.List(location).ToList(), cts.Token);
             if (cts.IsCancellationRequested) return;
             if (quiet && loaded.SequenceEqual(entries)) return;
-            entries = loaded;
+            entries = loaded; _ = FreeAsync();
             await RebuildAsync(recreate: !quiet, select);
         }
         catch (OperationCanceledException) { }
@@ -162,20 +169,20 @@ public partial class FilePane : UserControl
         finally { if (loading == cts) { cts.Cancel(); Busy.Visibility = Visibility.Hidden; } }
     }
 
-    void Watch()
+    async Task WatchAsync(bool slow)
     {
-        StopWatching();
+        StopWatching(); int mine = trip;
         var target = IsRealFolder ? Location : ArchiveFile is not null ? Path.GetDirectoryName(ArchiveFile) : null;
         if (target is null) return;
         try
         {
-            watcher = new FileSystemWatcher(target) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite };
-            if (ArchiveFile is not null) watcher.Filter = Path.GetFileName(ArchiveFile);
+            var made = slow ? await Task.Run(() => new FileSystemWatcher(target)) : new FileSystemWatcher(target); if (mine != trip) { made.Dispose(); return; }
+            watcher = made; (made.NotifyFilter, made.Filter) = (NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite, ArchiveFile is not null ? Path.GetFileName(ArchiveFile) : "*.*");
             void Changed(object s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { if (!refreshTimer.IsEnabled) refreshTimer.Start(); });
             watcher.Created += Changed; watcher.Deleted += Changed; watcher.Changed += Changed; watcher.Renamed += (s, e) => Changed(s, e);
-            watcher.EnableRaisingEvents = true;
+            if (slow) await Task.Run(() => made.EnableRaisingEvents = true); else made.EnableRaisingEvents = true;
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException) { StopWatching(); } // algunas rutas de red no avisan de cambios: queda F5
+        catch (Exception ex) when (ex is ArgumentException or IOException or ObjectDisposedException) { if (mine == trip) StopWatching(); } // algunas rutas de red no avisan de cambios: queda F5
     }
     void StopWatching() { watcher?.Dispose(); watcher = null; }
 
@@ -222,7 +229,46 @@ public partial class FilePane : UserControl
         if (result.list.Count > 0) Empty.Visibility = Visibility.Collapsed;
         else if (entries.Count > 0 && SearchBox.Text.Length > 0) ShowEmpty("\uE721", "Nada coincide aquí. Pulsa Intro para buscar también en las subcarpetas.");
         else ShowEmpty(IsBin ? "\uE74D" : "\uE8B7", IsBin ? "La papelera está vacía." : "Esta carpeta está vacía. Arrastra archivos aquí o pulsa Ctrl+Mayús+N para crear una carpeta.");
-        UpdateStatus();
+        UpdateStatus(); _ = MeasureAsync();
+    }
+
+    // ---------- Lo que se recuerda y lo que se calcula de cada carpeta ----------
+
+    void Recall()
+    {
+        var files = App.Settings.Files; if (!files.RememberLooks) return; var look = files.LookOf(Location); View = look?.View ?? files.View;
+        // En Descargas y en la papelera se busca lo último que ha entrado.
+        (sortKey, descending) = look is not null ? (look.Sort, look.Descending) : IsBin || Location.Equals(KnownFolders.Downloads, StringComparison.OrdinalIgnoreCase) ? (SortKey.Date, true) : (SortKey.Name, false);
+    }
+    void Remember() { if (IsRealFolder && !searching) App.Settings.Files.Remember(new() { Path = Location, View = View, Sort = sortKey, Descending = descending }); App.SaveSettings(); }
+
+    string free = "";
+    async Task FreeAsync()
+    {
+        var where = Location; if (!IsRealFolder || Path.GetPathRoot(where) is not { Length: 3 } root) { free = ""; return; }
+        var now = await Task.Run(() => { try { return $"   ·   {Format.Size(new DriveInfo(root).AvailableFreeSpace)} libres"; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; } });
+        if (where == Location && now != free) { free = now; UpdateStatus(); }
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, DateTime), (long Bytes, long Until)> sizes = new();
+    CancellationTokenSource measuring = new();
+    /// <summary>Tamaño de las carpetas, de una en una y sin estorbar; se deja a medias al irse a otro sitio.</summary>
+    async Task MeasureAsync()
+    {
+        measuring.Cancel(); if (!App.Settings.Files.FolderSizes || !IsRealFolder || searching || View is not (FileView.Details or FileView.Compact) || NetPath.Slow(Location)) return;
+        var ct = (measuring = new()).Token; bool any = false;
+        try
+        {
+            foreach (var i in Visible.Where(i => i.IsFolder && !i.Measured && (i.Entry.Attributes & FileAttributes.ReparsePoint) == 0))
+            {
+                var id = (i.Path, i.Entry.Modified);
+                if (!sizes.TryGetValue(id, out var s) || Environment.TickCount64 > s.Until) { s = (await Task.Run(() => Nova.Core.Tools.SpaceAnalyzer.Total(i.Path, ct), ct), Environment.TickCount64 + 300_000); if (sizes.Count > 5000) sizes.Clear(); sizes[id] = s; }
+                if (ct.IsCancellationRequested) return; i.Measure(s.Bytes); any = true;
+            }
+            if (any && sortKey == SortKey.Size) await RebuildAsync(); else if (any) UpdateStatus();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info("Tamaño de carpetas: " + ex.Message); }
     }
 
     static Comparison<FileItem> Comparer(SortKey key, bool desc) => (a, b) =>
@@ -230,7 +276,7 @@ public partial class FilePane : UserControl
         if (a.IsFolder != b.IsFolder) return a.IsFolder ? -1 : 1; // carpetas siempre primero
         int c = key switch
         {
-            SortKey.Date => a.Entry.Modified.CompareTo(b.Entry.Modified), SortKey.Size => a.Entry.Size.CompareTo(b.Entry.Size), SortKey.Packed => a.Entry.PackedSize.CompareTo(b.Entry.PackedSize),
+            SortKey.Date => a.Entry.Modified.CompareTo(b.Entry.Modified), SortKey.Size => a.Bytes.CompareTo(b.Bytes), SortKey.Packed => a.Entry.PackedSize.CompareTo(b.Entry.PackedSize),
             SortKey.Kind => string.CompareOrdinal(a.Entry.Extension, b.Entry.Extension), SortKey.Folder => NaturalComparer.Instance.Compare(a.Folder, b.Folder),
             SortKey.Ratio => (a.Entry.PackedSize / Math.Max(1.0, a.Entry.Size)).CompareTo(b.Entry.PackedSize / Math.Max(1.0, b.Entry.Size)), _ => 0,
         };
@@ -242,7 +288,7 @@ public partial class FilePane : UserControl
     {
         // Para fechas y tamaños interesa ver primero lo más nuevo o lo más grande.
         descending = key == sortKey ? !descending : key is SortKey.Date or SortKey.Size or SortKey.Packed;
-        sortKey = key;
+        sortKey = key; Remember();
         ApplyView();
         _ = RebuildAsync();
     }
@@ -257,8 +303,7 @@ public partial class FilePane : UserControl
 
     public void SetView(FileView v)
     {
-        View = App.Settings.Files.View = v;
-        App.SaveSettings();
+        View = App.Settings.Files.View = v; Remember();
         ApplyView();
         _ = RebuildAsync(recreate: true);
     }
@@ -324,8 +369,8 @@ public partial class FilePane : UserControl
     {
         int total = List.Items.Count, n = List.SelectedItems.Count;
         var text = total == 1 ? "1 elemento" : $"{total:N0} elementos";
-        if (n > 0) { long size = List.SelectedItems.Cast<FileItem>().Sum(i => Math.Max(0, i.Entry.Size)); text += $"   ·   {n:N0} seleccionado{(n == 1 ? "" : "s")}{(size > 0 ? $" ({Format.Size(size)})" : "")}"; }
-        Status.Text = text;
+        if (n > 0) { long size = List.SelectedItems.Cast<FileItem>().Sum(i => Math.Max(0, i.Bytes)); text += $"   ·   {n:N0} seleccionado{(n == 1 ? "" : "s")}{(size > 0 ? $" ({Format.Size(size)})" : "")}"; }
+        Status.Text = text + free;
         StatusActions.Children.Clear();
         if (IsBin && total > 0) StatusActions.Children.Add(Make.Button("Vaciar papelera", async () => { await RecycleBin.EmptyAsync(); await ReloadAsync(); }, ""));
         if (ArchiveFile is not null) StatusActions.Children.Add(Make.Button("Extraer todo…", () => _ = ExtractAsync(all: true), "", "\uE8B7"));

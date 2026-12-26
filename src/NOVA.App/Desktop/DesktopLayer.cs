@@ -30,6 +30,7 @@ static class DesktopLayer
             bool desktop = IsDesktop(front) && WindowTracker.DesktopRaised(front);
             Native.SetWindowPos(h, desktop ? -1 : 1, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
+        Native.NoUserClose(w);
         w.SourceInitialized += (_, _) =>
         {
             var h = new WindowInteropHelper(w).Handle; Native.AddExStyle(h, Native.WS_EX_TOOLWINDOW | (keyboard ? 0 : Native.WS_EX_NOACTIVATE));

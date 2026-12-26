@@ -26,7 +26,7 @@ abstract class SidePanel : Window
         plate = new Border { Margin = new(24), VerticalAlignment = VerticalAlignment.Bottom, BorderThickness = new(1), CornerRadius = new(18), Child = scroll, Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.45 } }.Res(Border.BackgroundProperty, "Panel").Res(Border.BorderBrushProperty, "Line");
         Content = plate;
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
-        Deactivated += (_, _) => Dismiss();
+        Native.NoUserClose(this, Dismiss); Deactivated += (_, _) => Dismiss();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; } };
         // Si una sección cambia con el panel abierto, la altura se ajusta poco a poco en vez de saltar.
         content.SizeChanged += (_, e) =>

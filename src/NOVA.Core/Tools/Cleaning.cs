@@ -89,6 +89,14 @@ public static class SpaceAnalyzer
         }
     }, ct);
 
+    /// <summary>Lo que ocupa una carpeta con todo lo que lleva dentro. No sigue enlaces, y lo que no se puede leer no cuenta.</summary>
+    public static long Total(string root, CancellationToken ct)
+    {
+        long total = 0; var all = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
+        foreach (var size in new System.IO.Enumeration.FileSystemEnumerable<long>(root, (ref System.IO.Enumeration.FileSystemEntry e) => e.IsDirectory ? 0 : e.Length, all) { ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 }) { ct.ThrowIfCancellationRequested(); total += size; }
+        return total;
+    }
+
     public static Task<List<string>> EmptyFoldersAsync(string root, CancellationToken ct) => Task.Run(() =>
     {
         var result = new List<string>();

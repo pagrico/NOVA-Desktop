@@ -23,10 +23,13 @@ public sealed class DockWindow : Window
     sealed class Slot
     {
         public required string Path; public required string Name; public DockItem? Pinned; public RunningApp? App;
-        public required Canvas Box; public required Image Picture; public required Ellipse Dot;
+        public required Canvas Box; public required Image Picture; public required Rectangle Dot;
         public double Scale = 1, Target = 1;
     }
 
+    static readonly List<DockWindow> docks = [];
+    /// <summary>Monitor en el que va, como lo guarda <see cref="Display.Key"/>.</summary>
+    readonly string key;
     static DockSettings S => App.Settings.Look.Dock;
     readonly StackPanel strip = new();
     readonly Border plate = new() { BorderThickness = new(1) };
@@ -38,18 +41,66 @@ public sealed class DockWindow : Window
     readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
     readonly List<Slot> slots = [];
     List<RunningApp> running = [];
-    System.Drawing.Rectangle area, monitor;
+    System.Drawing.Rectangle area, monitor, spot;
     readonly StackPanel status = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     readonly TextBlock bell = Make.Glyph("\uEA8F", 16), unread = Make.Text("", 12, bold: true).Res(TextBlock.ForegroundProperty, "Accent"); readonly StackPanel bellBox;
     readonly TextBlock clock = Make.Text("", 14, bold: true), date = Make.Text("", 11, dim: true);
     readonly DispatcherTimer hover = new() { Interval = TimeSpan.FromMilliseconds(420) };
     readonly HashSet<nint> attention = [];
     PreviewWindow? preview; Slot? hovered;
-    double slideTarget; bool animating, menuOpen; int ticks; DateTime? touching; DateTime stay;
+    double slideTarget; bool animating, menuOpen; int ticks; DateTime? touching; DateTime stay, atEdgeLast, checkedAt;
     bool Horizontal => S.Edge is DockEdge.Bottom or DockEdge.Top;
 
-    public DockWindow()
+    // ---------- Uno por monitor ----------
+
+    /// <summary>Crea los que faltan, quita los que sobran y los vuelve a dibujar.</summary>
+    public static void Apply() { var had = docks.ToList(); Sync(); foreach (var d in had.Where(docks.Contains)) d.Rebuild(); }
+    /// <summary>Tras cambiar de pantallas.</summary>
+    public static void Arrange() { Sync(); foreach (var d in docks) d.Place(); }
+    static void RebuildAll() { foreach (var d in docks.ToList()) d.Rebuild(); }
+    /// <summary>Tras cerrar o finalizar algo los docks siguen a la vista unos segundos, para ver el resultado o cerrar otra cosa.</summary>
+    public static async void StayAll()
     {
+        foreach (var d in docks) d.stay = DateTime.Now.AddSeconds(5);
+        await Task.Delay(400); RebuildAll(); // el icono se quita ya, aunque el ratón esté encima
+    }
+
+    public static void CloseAll() { foreach (var d in docks.ToList()) d.Close(); }
+    static bool Sync()
+    {
+        List<string> wanted = !S.Enabled ? [] : S.AllScreens ? [.. Displays.All.Select(d => d.Key)] : [S.Screen]; bool changed = false;
+        foreach (var d in docks.Where(d => !wanted.Contains(d.key)).ToList()) { d.Close(); changed = true; }
+        foreach (var k in wanted.Where(k => docks.All(d => d.key != k)).ToList()) { new DockWindow(k).Show(); changed = true; }
+        return changed;
+    }
+
+    /// <summary>Repaso cada pocos segundos: pase lo que pase con Windows, el dock tiene que seguir existiendo, en su sitio y por encima.</summary>
+    public static void Check()
+    {
+        if (Sync()) Log.Info($"Dock repuesto: {docks.Count}");
+        foreach (var d in docks) d.Verify();
+        if (!Taskbar.Replaced) return;
+        Taskbar.Hide(App.Settings.OriginalTaskbarAutoHide == true); if (!DesktopShell.TaskbarAutoHide) DesktopShell.TaskbarAutoHide = true;
+    }
+
+    bool misplaced;
+    void Verify()
+    {
+        if (!IsLoaded || !IsVisible) return;
+        var h = new WindowInteropHelper(this).Handle; Native.GetWindowRect(h, out var r); var here = Displays.Find(key) ?? Displays.Primary;
+        bool wrong = new System.Drawing.Rectangle(r.Left, r.Top, r.Width, r.Height) != spot || here.Bounds != monitor || here.WorkingArea != area;
+        if (wrong) { if (!misplaced) Log.Info("Dock recolocado"); Place(); }
+        misplaced = wrong; if ((Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE) & 8) == 0) Raise(h);
+    }
+    static void Raise(nint h) => Native.SetWindowPos(h, -1, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+
+    static (DateTime At, List<RunningApp> Apps) shot;
+    /// <summary>Todos los docks enseñan lo mismo: una consulta sirve para todos.</summary>
+    static List<RunningApp> Running(double seconds) { if ((DateTime.Now - shot.At).TotalSeconds > seconds) shot = (DateTime.Now, WindowTracker.Snapshot()); return shot.Apps; }
+
+    DockWindow(string key)
+    {
+        this.key = key; docks.Add(this); Closed += (_, _) => docks.Remove(this); Native.NoUserClose(this);
         Title = "NOVA Dock"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
         ShowInTaskbar = false; ShowActivated = false; Topmost = true; AllowDrop = true; WindowStartupLocation = WindowStartupLocation.Manual;
         FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
@@ -78,14 +129,14 @@ public sealed class DockWindow : Window
     }
 
     void OnTheme() => plate.CornerRadius = (CornerRadius)Application.Current.Resources["Radius"];
-    static void Changed() { App.SaveSettings(); App.Dock?.Rebuild(); }
+    static void Changed() { App.SaveSettings(); RebuildAll(); }
 
     // ---------- Construcción ----------
 
     public void Rebuild()
     {
         if (!IsLoaded) return;
-        running = WindowTracker.Snapshot();
+        running = Running(0.1);
         strip.Children.Clear(); slots.Clear();
         strip.Orientation = Horizontal ? Orientation.Horizontal : Orientation.Vertical;
         hovered = null; hover.Stop();
@@ -132,8 +183,18 @@ public sealed class DockWindow : Window
     }
 
     void OnFlash(nint h) { if (h != Native.GetForegroundWindow() && attention.Add(h)) foreach (var s in slots.Where(s => s.App?.Windows.Contains(h) == true)) { Mark(s); s.Scale = 1.25; Animate(); } }
-    /// <summary>El punto indica «abierta»; se alarga y cambia de color si la aplicación pide atención.</summary>
-    void Mark(Slot s) { bool call = s.App?.Windows.Any(attention.Contains) == true; if (call) s.Dot.Fill = Brushes.Orange; else s.Dot.SetResourceReference(Shape.FillProperty, "Accent"); s.Dot.Width = s.Dot.Height = call ? 7 : 4; }
+    /// <summary>El punto indica «abierta»; más largo si tiene varias ventanas, una barra si es la que se está usando, y naranja si pide atención.</summary>
+    void Mark(Slot s)
+    {
+        bool call = s.App?.Windows.Any(attention.Contains) == true, active = s.App?.Windows.Contains(marked) == true; if (call) s.Dot.Fill = Brushes.Orange; else s.Dot.SetResourceReference(Shape.FillProperty, "Accent");
+        double wide = active ? 16 : call || s.App is { Windows.Count: > 1 } ? 8 : 4, thick = call ? 6 : 4; (s.Dot.Width, s.Dot.Height) = Horizontal ? (wide, thick) : (thick, wide); s.Dot.Opacity = active || call ? 1 : 0.75; Position(s);
+    }
+    nint marked;
+
+    /// <summary>Windows+1…9: lo mismo que pulsar ese icono.</summary>
+    /// <param name="number">0 es el primero después del botón del menú.</param>
+    public static void Press(int number) { var d = docks.FirstOrDefault(d => d.monitor.Contains(System.Windows.Forms.Cursor.Position)) ?? docks.FirstOrDefault(); if (d?.Numbered.ElementAtOrDefault(number) is { } s) d.Click(s, false); }
+    IEnumerable<Slot> Numbered => slots.Where(s => s.Path != "nova:start");
 
     void ShowPreview(Slot s)
     {
@@ -157,7 +218,7 @@ public sealed class DockWindow : Window
         double size = S.IconSize;
         var picture = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
-        var dot = new Ellipse { Width = 4, Height = 4, Visibility = app is null ? Visibility.Hidden : Visibility.Visible }.Res(Shape.FillProperty, "Accent");
+        var dot = new Rectangle { Width = 4, Height = 4, RadiusX = 2, RadiusY = 2, Visibility = app is null ? Visibility.Hidden : Visibility.Visible }.Res(Shape.FillProperty, "Accent");
         var box = new DockButton { Width = size, Height = size, Margin = Horizontal ? new(5, 0, 5, 0) : new(0, 5, 0, 5), Background = Brushes.Transparent, Children = { picture, dot } };
         AutomationProperties.SetName(box, name); AutomationProperties.SetHelpText(box, app is null ? "" : "Abierta");
         var slot = new Slot { Path = path, Name = name, Pinned = pinned, App = app, Box = box, Picture = picture, Dot = dot };
@@ -184,7 +245,7 @@ public sealed class DockWindow : Window
     static async Task LoadIcon(Slot s)
     {
         if (NovaTile(s.Path) is { } tile) { s.Picture.Source = tile; return; }
-        if (Directory.Exists(s.Path)) { s.Picture.Source = FolderArt.Image; return; }
+        if (await NetPath.FolderExists(s.Path)) { s.Picture.Source = FolderArt.Image; return; }
         s.Picture.Source = await Icons.LoadAsync(s.Path, 128) ?? Tile("\uE7C3", Color.FromRgb(90, 98, 115));
     }
 
@@ -221,7 +282,7 @@ public sealed class DockWindow : Window
 
     /// <summary>La última ventana en uso que no es el dock: los lectores de pantalla y el control por voz lo activan al pulsarlo.</summary>
     nint lastFront;
-    void Click(Slot s, bool newWindow)
+    async void Click(Slot s, bool newWindow)
     {
         if (s.App is not null && !newWindow) { var front = Native.GetForegroundWindow(); WindowTracker.Activate(s.App, front == new WindowInteropHelper(this).Handle ? lastFront : front); return; }
         switch (s.Path)
@@ -229,17 +290,17 @@ public sealed class DockWindow : Window
             case "nova:start": App.ToggleMenu(); break;
             case "nova:quick": App.ToggleQuick(); break;
             case var id when Modules.Find(id) is { } m: m.Open(); break;
-            default: if (Directory.Exists(s.Path)) FolderMenu(s.Path).IsOpen = true; else Launch.Open(s.Path); break;
+            default: if (await NetPath.FolderExists(s.Path)) (await FolderMenu(s.Path)).IsOpen = true; else Launch.Open(s.Path); break;
         }
     }
 
     /// <summary>Una carpeta en el dock se despliega con lo último que ha entrado en ella.</summary>
-    static ContextMenu FolderMenu(string folder)
+    static async Task<ContextMenu> FolderMenu(string folder)
     {
         var m = new ContextMenu();
         try
         {
-            foreach (var e in Core.Files.DirectoryLister.List(folder).Where(e => !e.IsHidden).OrderByDescending(e => e.Modified).Take(18))
+            foreach (var e in await Task.Run(() => Core.Files.DirectoryLister.List(folder).Where(e => !e.IsHidden).OrderByDescending(e => e.Modified).Take(18).ToList()))
             {
                 var item = Make.Item(e.Name.Length > 48 ? e.Name[..46] + "…" : e.Name, () => { if (e.IsDirectory) App.OpenFiles(e.Path); else Launch.Open(e.Path); });
                 var icon = new Image { Width = 18, Height = 18, Source = e.IsDirectory ? FolderArt.Image : null }; item.Icon = icon;
@@ -265,10 +326,11 @@ public sealed class DockWindow : Window
         Make.Item(s.App is null ? "Abrir" : "Ir a la ventana", () => Click(s, false), "\uE8A7"),
         s.App is { Windows.Count: > 1 } ? Make.Sub("Ventanas", "\uE737", [.. s.App.Windows.Select(h => Make.Item(Native.Title(h) is { Length: > 60 } t ? t[..58] + "…" : Native.Title(h), () => WindowTracker.Focus(h)))]) : null,
         s.App is not null && !s.Path.StartsWith("nova:") ? Make.Item("Abrir otra ventana", () => Click(s, true), "\uE78B") : null,
+        Path.GetExtension(s.Path).ToLowerInvariant() is ".exe" or ".lnk" ? Make.Item("Ejecutar como administrador", () => Launch.Open(s.Path, verb: "runas"), "\uE7EF") : null,
         s.Path.StartsWith("nova:") || s.Path.StartsWith("shell:") ? null : Make.Item("Mostrar en NOVA Files", () => App.OpenFiles(s.Path), "\uE8DA"), new Separator(),
         s.Pinned is null ? Make.Item("Mantener en el dock", () => App.PinToDock(s.Path, s.Name), "\uE718") : Make.Item("Quitar del dock", () => { S.Items.Remove(s.Pinned); Changed(); }, "\uE77A"),
-        s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); App.Dock?.Stay(); }, "\uE711") : null,
-        s.App is not null && !s.Path.StartsWith("nova:") ? Make.Item("Finalizar tarea", () => { Tasks.End(s.App); App.Dock?.Stay(); }, "\uE74D") : null, new Separator(),
+        s.App is not null ? Make.Item(s.App.Windows.Count > 1 ? $"Cerrar {s.App.Windows.Count} ventanas" : "Cerrar ventana", () => { foreach (var h in s.App.Windows) Native.PostMessage(h, 0x10, 0, 0); StayAll(); }, "\uE711") : null,
+        s.App is not null && !s.Path.StartsWith("nova:") ? Make.Item("Finalizar tarea", () => { Tasks.End(s.App); StayAll(); }, "\uE74D") : null, new Separator(),
         Make.Item("Ajustes del dock…", () => App.ShowSettings("Dock"), "\uE713"));
 
     void OnDrop(object sender, DragEventArgs e)
@@ -288,7 +350,7 @@ public sealed class DockWindow : Window
     public void Place()
     {
         if (!IsLoaded) return;
-        var screen = Displays.Find(S.Screen) ?? Displays.Primary;
+        var screen = Displays.Find(key) ?? Displays.Primary;
         area = screen.WorkingArea; monitor = screen.Bounds;
         double size = S.IconSize, thick = size + 22, grow = size * (S.Magnify - 1), across = thick + S.Margin + grow + 44;
         double along = (size + 10) * slots.Count + 80 + (S.ShowStatus ? BellShown ? 160 : 100 : 0) + grow * 4 + 40 * S.Items.Count(i => i.Separator);
@@ -304,7 +366,7 @@ public sealed class DockWindow : Window
         double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         int w = (int)Math.Min(area.Width, (Horizontal ? along : across) * dpi), t = (int)Math.Min(area.Height, (Horizontal ? across : along) * dpi);
         int x = S.Edge switch { DockEdge.Left => area.Left, DockEdge.Right => area.Right - w, _ => area.Left + (area.Width - w) / 2 }, y = S.Edge switch { DockEdge.Top => area.Top, DockEdge.Bottom => area.Bottom - t, _ => area.Top + (area.Height - t) / 2 };
-        Native.SetWindowPos(h, 0, x, y, w, t, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        spot = new(x, y, w, t); Native.SetWindowPos(h, 0, x, y, w, t, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
         trigger.Visibility = S.Hide == DockHide.Never ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -315,7 +377,7 @@ public sealed class DockWindow : Window
         if (Horizontal) s.Box.Width = now; else s.Box.Height = now;
         // El icono crece hacia el centro de la pantalla, nunca hacia el borde.
         Canvas.SetLeft(s.Picture, S.Edge == DockEdge.Right ? size - now : 0); Canvas.SetTop(s.Picture, S.Edge == DockEdge.Bottom ? size - now : 0);
-        Canvas.SetLeft(s.Dot, S.Edge switch { DockEdge.Left => -8, DockEdge.Right => size + 4, _ => now / 2 - 2 }); Canvas.SetTop(s.Dot, S.Edge switch { DockEdge.Top => -7, DockEdge.Bottom => size + 4, _ => now / 2 - 2 });
+        Canvas.SetLeft(s.Dot, S.Edge switch { DockEdge.Left => -8, DockEdge.Right => size + 4, _ => (now - s.Dot.Width) / 2 }); Canvas.SetTop(s.Dot, S.Edge switch { DockEdge.Top => -7, DockEdge.Bottom => size + 4, _ => (now - s.Dot.Height) / 2 });
     }
 
     // ---------- Animación ----------
@@ -331,7 +393,7 @@ public sealed class DockWindow : Window
         }
         if (S.ShowLabels && preview is null && over is not null && best < S.IconSize && plate.IsMouseOver)
         {
-            labelText.Text = over.Name; label.Visibility = Visibility.Visible; label.Measure(new(400, 60));
+            int n = WinKeyState.TakesDigits ? Numbered.ToList().IndexOf(over) : -1; labelText.Text = n is >= 0 and < 9 ? $"{over.Name}   ·   Win+{n + 1}" : over.Name; label.Visibility = Visibility.Visible; label.Measure(new(400, 60));
             var c = over.Box.TranslatePoint(new(over.Box.Width / 2, over.Box.Height / 2), overlay); double big = S.IconSize * (S.Magnify - 0.5) + 14;
             Canvas.SetLeft(label, S.Edge switch { DockEdge.Left => c.X + big, DockEdge.Right => c.X - big - label.DesiredSize.Width, _ => Math.Max(0, c.X - label.DesiredSize.Width / 2) });
             Canvas.SetTop(label, S.Edge switch { DockEdge.Top => c.Y + big, DockEdge.Bottom => Math.Max(0, c.Y - big - label.DesiredSize.Height), _ => c.Y - label.DesiredSize.Height / 2 });
@@ -357,50 +419,48 @@ public sealed class DockWindow : Window
 
     // ---------- Ocultación y ventanas abiertas ----------
 
-    /// <summary>Tras cerrar o finalizar algo el dock sigue a la vista unos segundos, para ver el resultado o cerrar otra cosa.</summary>
-    public async void Stay()
-    {
-        stay = DateTime.Now.AddSeconds(5);
-        await Task.Delay(400); Rebuild(); // el icono se quita ya, aunque el ratón esté encima
-    }
-
     void OnTick()
     {
         if (!IsLoaded) return;
         var front = Native.GetForegroundWindow();
+        // Vale cualquier punto del borde, no solo donde está el dock, y al salir da tiempo a llegar hasta él.
+        Native.GetCursorPos(out var c); double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX; var m = Taskbar.Replaced ? monitor : area; var now = DateTime.Now; bool hidden = slideTarget != 0;
+        bool atEdge = m.Contains(c.X, c.Y) && (S.Edge switch { DockEdge.Bottom => m.Bottom - 1 - c.Y, DockEdge.Top => c.Y - m.Top, DockEdge.Left => c.X - m.Left, _ => m.Right - 1 - c.X }) <= 3 * dpi;
+        touching = atEdge ? touching ?? now : null; if (atEdge) atEdgeLast = now;
+        // Escondido, el ratón se mira ocho veces por segundo; repasar las ventanas cuesta mucho más y basta con dos.
+        if (hidden && !atEdge && front == marked && now - checkedAt < TimeSpan.FromMilliseconds(450)) return;
+        checkedAt = now;
         if (front != 0 && front != new WindowInteropHelper(this).Handle) lastFront = front;
-        if (attention.Remove(front)) foreach (var s in slots) Mark(s);
+        if (attention.Remove(front) | marked != front) { marked = front; foreach (var s in slots) Mark(s); }
         if (S.ShowStatus && !status.IsMouseOver) UpdateClock();
-        bool full = WindowTracker.IsFullscreen(front, monitor);
+        // Con el fondo activo pero debajo de las ventanas, un vídeo a pantalla completa en este monitor sigue tapándolo todo; con Win+D, no.
+        bool desk = WindowTracker.IsDesktop(front), panel = App.PanelOn(monitor); nint top = desk && WindowTracker.DesktopRaised(front) ? 0 : WindowTracker.TopOn(monitor, front);
+        bool full = !panel && WindowTracker.IsFullscreen(top, monitor);
         if (full != !IsVisible) { if (full) Hide(); else Show(); }
         if (full) return;
 
-        Native.GetCursorPos(out var c);
         var h = new WindowInteropHelper(this).Handle; Native.GetWindowRect(h, out var w);
-        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX, thick = (S.IconSize + 24 + S.Margin) * dpi;
+        double thick = (S.IconSize + 24 + S.Margin) * dpi;
         var zone = S.Edge switch { DockEdge.Bottom => new Rect(w.Left, w.Bottom - thick, w.Width, thick), DockEdge.Top => new(w.Left, w.Top, w.Width, thick), DockEdge.Left => new(w.Left, w.Top, thick, w.Height), _ => new(w.Right - thick, w.Top, thick, w.Height) };
-        bool hidden = slideTarget != 0;
-        bool atEdge = zone.Contains(c.X, c.Y) && (S.Edge switch { DockEdge.Bottom => w.Bottom - c.Y, DockEdge.Top => c.Y - w.Top, DockEdge.Left => c.X - w.Left, _ => w.Right - c.X }) <= 4 * dpi;
-        touching = atEdge ? touching ?? DateTime.Now : null;
-        bool wanted = menuOpen || DateTime.Now < stay || preview is not null || App.PanelOpen || (hidden ? atEdge && DateTime.Now - touching > TimeSpan.FromMilliseconds(150) : zone.Contains(c.X, c.Y));
+        bool wanted = menuOpen || now < stay || preview is not null || panel || (hidden ? atEdge && now - touching > TimeSpan.FromMilliseconds(150) : zone.Contains(c.X, c.Y) || now - atEdgeLast < TimeSpan.FromSeconds(1.2));
         bool hide = !wanted && S.Hide switch
         {
             DockHide.Always => true,
-            DockHide.Smart => front != 0 && front != h && !WindowTracker.IsDesktop(front) && !Native.IsIconic(front) && Native.DwmGetWindowAttribute(front, 9, out RECT f, 16) == 0 && new Rect(f.Left, f.Top, f.Width, f.Height).IntersectsWith(zone),
+            DockHide.Smart => !desk && top != 0 && top != h && Native.DwmGetWindowAttribute(top, 9, out RECT f, 16) == 0 && new Rect(f.Left, f.Top, f.Width, f.Height).IntersectsWith(zone),
             _ => false,
         };
         double away = S.IconSize + 60 + S.Margin, target = hide ? S.Edge is DockEdge.Bottom or DockEdge.Right ? away : -away : 0;
-        if (target != slideTarget) { slideTarget = target; label.Visibility = Visibility.Hidden; Animate(); }
+        if (target != slideTarget) { if (target == 0) Raise(h); slideTarget = target; label.Visibility = Visibility.Hidden; Animate(); }
         tick.Interval = TimeSpan.FromMilliseconds(hidden || atEdge ? 120 : 500);
 
         if (++ticks % 4 != 0 || IsMouseOver) return;
-        var now = WindowTracker.Snapshot();
-        if (now.Count != running.Count || now.Zip(running).Any(z => z.First.Launch != z.Second.Launch || !z.First.Windows.SequenceEqual(z.Second.Windows)))
+        var open = Running(0.9);
+        if (open.Count != running.Count || open.Zip(running).Any(z => z.First.Launch != z.Second.Launch || !z.First.Windows.SequenceEqual(z.Second.Windows)))
         {
             // Mismo conjunto en otro orden (cambió el foco): no hace falta reconstruir.
             var before = running.ToDictionary(r => r.Launch, r => r.Windows.Order().ToList());
-            running = now;
-            if (now.Count != before.Count || now.Any(n => !before.TryGetValue(n.Launch, out var o) || !o.SequenceEqual(n.Windows.Order()))) Rebuild();
+            running = open;
+            if (open.Count != before.Count || open.Any(n => !before.TryGetValue(n.Launch, out var o) || !o.SequenceEqual(n.Windows.Order()))) Rebuild();
         }
     }
 }

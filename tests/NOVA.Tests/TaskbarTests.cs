@@ -30,6 +30,22 @@ public class WinKeyTests
     }
 
     [Fact]
+    public void Windows_and_a_number_presses_a_dock_icon_and_can_be_repeated()
+    {
+        const int One = 0x31, Three = 0x33;
+        WinKeyState.TakesDigits = false; Down(Win); Assert.Equal(WinAction.Pass, Down(One)); Up(One); Up(Win);
+        WinKeyState.TakesDigits = true;
+        try
+        {
+            Down(Win); Assert.Equal(WinAction.Slot, Down(One)); Assert.Equal(WinAction.Swallow, Down(One)); Assert.Equal(WinAction.Swallow, Up(One));
+            Assert.Equal(WinAction.Slot, Down(One)); Up(One); Assert.Equal(WinAction.Slot + 2, Down(Three)); Up(Three);
+            Assert.Equal(WinAction.Pass, Down(E)); Up(E); Assert.Equal(WinAction.Pass, Down(One)); Up(One); Assert.Equal(WinAction.Pass, Up(Win)); // ya es otra combinación, y al soltar no sale el menú
+            Assert.Equal(WinAction.Pass, Down(One)); // sin Windows es un 1
+        }
+        finally { WinKeyState.TakesDigits = false; }
+    }
+
+    [Fact]
     public void Other_combinations_reach_windows_untouched()
     {
         Down(Win); Assert.Equal(WinAction.Pass, Down(E)); Assert.Equal(WinAction.Pass, Up(E)); Assert.Equal(WinAction.Pass, Up(Win));
@@ -68,5 +84,29 @@ public class WinKeyTests
     {
         Assert.DoesNotContain(Tasks.Background(), a => a.Exe.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase));
         Assert.False(Tasks.End("Explorador", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")));
+    }
+}
+
+public class GuardTests
+{
+    [Theory, InlineData(0, false), InlineData(1, false), InlineData(-1, false), InlineData(unchecked((int)0xC000013A), false), InlineData(unchecked((int)0xC0000005), true), InlineData(unchecked((int)0xE0434352), true)]
+    public void Only_a_failure_reopens_nova(int code, bool reopen) => Assert.Equal(reopen, Taskbar.Crashed(code));
+}
+
+/// <summary>Confundir una ventana normal con una a pantalla completa hace desaparecer el dock.</summary>
+public class FullscreenTests
+{
+    static readonly System.Drawing.Rectangle Screen = new(2560, 0, 2560, 1440);
+    static bool Full(int x, int y, int w, int h, bool zoomed = false, bool framed = false) => WindowTracker.FillsScreen(new(x, y, w, h), Screen, zoomed, framed);
+
+    [Fact]
+    public void Only_what_really_covers_the_screen_counts()
+    {
+        Assert.True(Full(2560, 0, 2560, 1440)); // juego sin bordes, vídeo del navegador
+        Assert.True(Full(2552, -31, 2576, 1479, framed: true)); // juego antiguo que esconde su título por arriba
+        Assert.False(Full(2552, -8, 2576, 1456, zoomed: true)); // maximizada
+        Assert.False(Full(2553, 0, 2574, 1447, framed: true)); // colocada a todo el monitor por una distribución de ventanas
+        Assert.False(Full(0, 0, 2560, 1440)); // en el otro monitor
+        Assert.False(Full(2560, 0, 2560, 1392));
     }
 }

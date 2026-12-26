@@ -24,6 +24,10 @@ public static class NetPath
         return parts.Skip(1).Any(p => p.IndexOfAny(['<', '>', '"', '|', '?', '*']) >= 0 || p is "." or "..") ? null : @"\\" + string.Join('\\', parts);
     }
     public static bool IsNetwork(string path) => path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith(@"\\?\", StringComparison.Ordinal) && !path.StartsWith(@"\\.\", StringComparison.Ordinal);
+    /// <summary>Preguntar por una carpeta de red apagada tarda decenas de segundos: nunca desde el hilo de la interfaz.</summary>
+    public static bool Slow(string path) => IsNetwork(path) || path.Length >= 2 && path[1] == ':' && char.IsAsciiLetter(path[0]) && new DriveInfo(path[..1]).DriveType == DriveType.Network;
+    /// <summary>Al momento si es de este equipo; si es de la red, sin parar la interfaz.</summary>
+    public static Task<bool> FolderExists(string path) => Slow(path) ? Task.Run(() => Directory.Exists(path)) : Task.FromResult(Directory.Exists(path));
     public static string Host(string path) => IsNetwork(path) ? path[2..].Split('\\')[0] : "";
     /// <summary>«\\equipo», sin carpeta: hay que preguntarle qué comparte.</summary>
     public static bool IsHost(string path) => IsNetwork(path) && !path[2..].Contains('\\');

@@ -21,6 +21,8 @@ public sealed class NoticeSettings
     public bool Bell { get; set; } = true;
     public bool Quiet { get; set; }
     public bool QuietHours { get; set; }
+    /// <summary>Con un juego o un vídeo a pantalla completa en el monitor de los avisos.</summary>
+    public bool QuietFullscreen { get; set; } = true;
     public int QuietFrom { get; set; } = 23;
     public int QuietTo { get; set; } = 8;
     /// <summary>Por identificador de aplicación de Windows. Se llena con las que van avisando.</summary>

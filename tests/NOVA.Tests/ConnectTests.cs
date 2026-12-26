@@ -5,6 +5,13 @@ namespace Nova.Tests;
 
 public class ConnectTests
 {
+    [Fact]
+    public void Solo_lo_de_la_red_se_pregunta_aparte()
+    {
+        Assert.True(NetPath.Slow(@"\\nas\fotos")); Assert.False(NetPath.Slow(Path.GetTempPath())); Assert.False(NetPath.Slow("shell:AppsFolder\\x")); Assert.False(NetPath.Slow("nova:start")); Assert.False(NetPath.Slow(""));
+        Assert.True(NetPath.FolderExists(Path.GetTempPath()).IsCompleted); // lo local contesta al momento: los iconos no parpadean
+    }
+
     [Theory, InlineData(@"nas\fotos", @"\\nas\fotos"), InlineData("smb://nas/fotos/2024/", @"\\nas\fotos\2024"), InlineData("192.168.1.5", @"\\192.168.1.5"), InlineData(@" \\NAS-1\Mis cosas ", @"\\NAS-1\Mis cosas"), InlineData(@"D:\Compartido\", @"D:\Compartido"), InlineData("ftp://nas/x", null), InlineData("", null), InlineData("..", null), InlineData(@"\\nas\..\x", null), InlineData("mi equipo raro", null), InlineData(@"nas\a|b", null)]
     public void Entiende_lo_que_se_escribe(string text, string? path) => Assert.Equal(path, NetPath.Normalize(text));
 

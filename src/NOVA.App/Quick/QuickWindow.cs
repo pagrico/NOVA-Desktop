@@ -45,7 +45,7 @@ public sealed class QuickWindow : Window
         Content = plate;
         SourceInitialized += (_, _) => Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW);
         box.TextChanged += (_, _) => _ = UpdateAsync();
-        Deactivated += (_, _) => Hide();
+        Native.NoUserClose(this, Hide); Deactivated += (_, _) => Hide();
         PreviewKeyDown += OnKey;
         bool ready = Index.Apps.Count > 0; Index.AppsRead += () => { if (!ready && IsVisible && IsMenu) home.Refresh(); ready = true; };
         // Escribir con el foco en un icono de la portada busca igualmente.

@@ -32,7 +32,7 @@ static class WidgetLayout
     public static double DockRoom(Display screen, DockEdge edge)
     {
         var d = App.Settings.Look.Dock;
-        return d.Enabled && d.Hide != DockHide.Always && d.Edge == edge && screen.Device == (Displays.Find(d.Screen) ?? Displays.Primary).Device ? d.IconSize + d.Margin + 22 : 0;
+        return d.Enabled && d.Hide != DockHide.Always && d.Edge == edge && (d.AllScreens || screen.Device == (Displays.Find(d.Screen) ?? Displays.Primary).Device) ? d.IconSize + d.Margin + 22 : 0;
     }
 
     /// <summary>Dónde va cada widget. Los de un monitor desconectado se enseñan en los huecos del principal, sin guardarlo: al volver a conectarlo regresan a su sitio. El que no tenga hueco no sale.</summary>

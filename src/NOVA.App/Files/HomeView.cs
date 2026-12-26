@@ -59,7 +59,7 @@ static class HomeView
         return Make.Scroll(root);
     }
 
-    static void Open(FilePane pane, string path) { if (Directory.Exists(path) || Nova.Core.Archives.ArchivePath.HasArchiveExtension(path)) pane.Navigate(path); else Launch.Open(path); }
+    static async void Open(FilePane pane, string path) { if (await Nova.Core.NetPath.FolderExists(path) || Nova.Core.Archives.ArchivePath.HasArchiveExtension(path)) pane.Navigate(path); else Launch.Open(path); }
 
     static TextBlock Section(string text) { var t = Make.Text(text, 14, bold: true); t.Margin = new(0, 24, 0, 10); return t; }
 

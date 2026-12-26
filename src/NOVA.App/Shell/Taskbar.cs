@@ -55,13 +55,18 @@ static class Taskbar
         t.Start();
     }
 
-    /// <summary>Cuerpo del vigilante: espera a que NOVA termine y deja la barra como estaba.</summary>
+    /// <summary>Los fallos salen con un código muy negativo; cerrarla, actualizarla (0) o finalizarla desde otro programa (1 o -1), no. 0xC000013A es el cierre de sesión.</summary>
+    internal static bool Crashed(int code) => code < -1 && code != unchecked((int)0xC000013A);
+
+    /// <summary>Cuerpo del vigilante: espera a que NOVA termine y deja la barra como estaba. Si ha sido un fallo, la vuelve a abrir.</summary>
     public static void Guard(int pid, bool autoHide)
     {
-        try { using var p = Process.GetProcessById(pid); p.WaitForExit(); } catch (ArgumentException) { }
+        var since = Stopwatch.StartNew(); int code = 0;
+        try { using var p = Process.GetProcessById(pid); _ = p.SafeHandle; p.WaitForExit(); code = p.ExitCode; } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
         Toasts.Restore();
-        if (Bars().All(Native.IsWindowVisible)) return;
-        DesktopShell.TaskbarAutoHide = autoHide;
-        foreach (var h in Bars()) Native.ShowWindow(h, 8);
+        if (!Bars().All(Native.IsWindowVisible)) { DesktopShell.TaskbarAutoHide = autoHide; foreach (var h in Bars()) Native.ShowWindow(h, 8); }
+        if (!Crashed(code)) return;
+        Log.Info($"NOVA se cerró por un fallo (0x{code:X8})");
+        if (since.Elapsed > TimeSpan.FromMinutes(1)) Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--background") { UseShellExecute = false })?.Dispose(); // si falla nada más abrirse, no se insiste
     }
 }

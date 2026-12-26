@@ -17,7 +17,6 @@ public partial class App : Application
 {
     public static Settings Settings { get; private set; } = new();
     internal static MessageHub Hub { get; private set; } = null!;
-    public static DockWindow? Dock { get; private set; }
     public static event Action? SettingsChanged, DrivesChanged;
     public static BitmapFrame IconImage { get; } = BitmapFrame.Create(new Uri("pack://application:,,,/nova.ico"));
 
@@ -43,8 +42,8 @@ public partial class App : Application
         Hub.ExplorerRestarted += () => { if (!Settings.FirstRun) Later(3, () => { ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }); };
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) ) ScreensChanged(false); };
         CreateTray(); RegisterHotkeys(null); WatchDownloads(); Arrange.WindowManager.Start(); Connect.PhoneInbox.Start();
-        triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { CheckTriggers(); Arrange.WindowManager.Remember(Native.GetForegroundWindow()); Clips.ClipboardHistory.Tick(); }, Dispatcher);
-        _ = Task.Run(CleanTemp);
+        triggerTimer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { CheckTriggers(); if (!Settings.FirstRun) DockWindow.Check(); Arrange.WindowManager.Remember(Native.GetForegroundWindow()); Clips.ClipboardHistory.Tick(); }, Dispatcher);
+        _ = Task.Run(CleanTemp); WatchInterface();
         SessionEnding += (_, _) => { FlushSettings(); Clips.ClipboardHistory.Flush(); };
 
         if (Settings.FirstRun) new WelcomeWindow().Show();
@@ -58,6 +57,15 @@ public partial class App : Application
     }
 
     static void Later(double seconds, Action action) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (_, _) => { t.Stop(); action(); }; t.Start(); }
+
+    static Timer? pulse; static long asked, told;
+    /// <summary>Deja en el registro si la interfaz se queda parada, que es cuando dock y menús no responden.</summary>
+    void WatchInterface() => pulse = new(_ =>
+    {
+        long now = Environment.TickCount64;
+        if (asked != 0) { if (told == 0 && now - asked > 5000) { told = asked; Log.Info("La interfaz no responde"); } return; }
+        asked = now; Dispatcher.BeginInvoke(() => { if (told != 0) Log.Info($"La interfaz vuelve a responder tras {(Environment.TickCount64 - told) / 1000} s"); told = 0; asked = 0; });
+    }, null, 5000, 3000);
 
     static void CleanTemp() { try { if (Directory.Exists(AppPaths.Temp)) Directory.Delete(AppPaths.Temp, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
 
@@ -90,15 +98,15 @@ public partial class App : Application
         var look = Settings.Look; WidgetLayout.Upgrade();
         Theme.Apply(look);
         Settings.OriginalIconsHidden ??= DesktopShell.IconsHidden; Settings.OriginalTaskbarAutoHide ??= DesktopShell.TaskbarAutoHide;
+        DockWindow.Apply(); // lo primero: la barra de Windows no se retira sin tener ya el dock
         DesktopShell.IconsHidden = look.HideDesktopIcons;
         // Solo se cambia la barra si se pide, o para devolverla a como estaba.
         bool replace = Settings.ReplaceTaskbar && look.Dock.Enabled; // sin dock, la barra de Windows es la única forma de cambiar de ventana
         DesktopShell.TaskbarAutoHide = replace || look.AutoHideTaskbar || Settings.OriginalTaskbarAutoHide == true;
         if (replace) Taskbar.Hide(Settings.OriginalTaskbarAutoHide == true); else if (Taskbar.Replaced) Taskbar.Show();
         if (replace && !Settings.TaskbarNotice) { Settings.TaskbarNotice = true; SaveSettings(); Notify("NOVA sustituye la barra de Windows", "Tecla Windows: menú de NOVA. Windows+A: audio, Bluetooth y segundo plano. Pulsa aquí para cambiarlo.", () => ShowSettings()); }
-        if (Settings.WinKeyMenu) WinKey.Start(a => Current.Dispatcher.BeginInvoke(() => { if (a == WinAction.Center) ToggleCenter(); else if (a == WinAction.Notices) ToggleNotices(); else ToggleMenu(); })); else WinKey.Stop();
-
-        if (look.Dock.Enabled && Dock is null) { Dock = new(); Dock.Closed += (_, _) => Dock = null; Dock.Show(); } else if (!look.Dock.Enabled) { Dock?.Close(); Dock = null; } else Dock?.Rebuild();
+        WinKeyState.TakesDigits = replace;
+        if (Settings.WinKeyMenu) WinKey.Start(a => Current.Dispatcher.BeginInvoke(() => { if (a >= WinAction.Slot) DockWindow.Press(a - WinAction.Slot); else if (a == WinAction.Center) ToggleCenter(); else if (a == WinAction.Notices) ToggleNotices(); else ToggleMenu(); })); else WinKey.Stop();
 
         Notices.Apply(); Desktop.ModeBar.Apply();
         WidgetLayout.Prepare(); PlaceWidgets();
@@ -106,6 +114,13 @@ public partial class App : Application
         foreach (var w in Widgets.Where(w => !wanted.Contains(w.Settings)).ToList()) { w.Close(); Widgets.Remove(w); }
         foreach (var s in wanted.Where(s => Widgets.All(w => w.Settings != s)))
             if (Desktop.Widgets.All.FirstOrDefault(k => k.Type == s.Type) is { } kind) { var w = new WidgetWindow(s, kind); Widgets.Add(w); w.Closed += (_, _) => Widgets.Remove(w); w.Show(); }
+    }
+
+    /// <summary>Vuelve a montar todo lo que NOVA pone en el escritorio, con los mismos ajustes.</summary>
+    public static void Repair()
+    {
+        Log.Info("Reparar el escritorio"); DockWindow.CloseAll(); foreach (var w in Widgets.ToList()) w.Close(); WinKey.Stop(); if (Taskbar.Replaced) Taskbar.Show();
+        ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); RegisterHotkeys(null);
     }
 
     /// <summary>Lleva cada widget a su casilla.</summary>
@@ -123,7 +138,7 @@ public partial class App : Application
         static void Settled()
         {
             bool first = screensTimer!.Interval < TimeSpan.FromSeconds(1); screensTimer.Stop(); if (first) { screensTimer.Interval = TimeSpan.FromSeconds(2); screensTimer.Start(); }
-            WidgetLayout.Upgrade(); Dock?.Place(); Desktop.ModeBar.Apply(); PlaceWidgets(false); NoticeWindow.Move();
+            WidgetLayout.Upgrade(); DockWindow.Arrange(); Desktop.ModeBar.Apply(); PlaceWidgets(false); NoticeWindow.Move();
             if (first && newScreens) { newScreens = false; _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper); }
         }
     }
@@ -195,8 +210,12 @@ public partial class App : Application
     public static void ToggleCenter() { quick?.Hide(); notices?.Hide(); (center ??= new()).Toggle(); }
     /// <summary>Si NOVA no se ocupa de las notificaciones, abre las de Windows.</summary>
     public static void ToggleNotices() { if (!Settings.Notices.Enabled) { Native.Press(0x5B, 0x4E); return; } quick?.Hide(); center?.Hide(); (notices ??= new()).Toggle(); }
-    /// <summary>Con el menú o el centro abiertos, el dock no se esconde.</summary>
-    public static bool PanelOpen => quick is { IsVisible: true, IsMenu: true } || center is { IsVisible: true } || notices is { IsVisible: true };
+    /// <summary>Con el menú o el centro abiertos, el dock de ese monitor no se esconde.</summary>
+    public static bool PanelOn(System.Drawing.Rectangle monitor)
+    {
+        return On(quick is { IsMenu: true } ? quick : null) || On(center) || On(notices);
+        bool On(Window? w) => w is { IsVisible: true } && Native.GetWindowRect(new System.Windows.Interop.WindowInteropHelper(w).Handle, out var r) && monitor.Contains(r.Left + r.Width / 2, r.Top + r.Height / 2);
+    }
 
     /// <param name="owner">Si no es null, avisa de los atajos que ya usa otro programa.</param>
     public static void RegisterHotkeys(Window? owner)
@@ -228,7 +247,7 @@ public partial class App : Application
         var m = new System.Windows.Forms.ContextMenuStrip(); void I(string t, Action a) => m.Items.Add(t, null, (_, _) => a());
         I("Abrir NOVA Files", () => OpenFiles(null)); I("Buscar…", () => ToggleQuick()); if (Settings.ReplaceTaskbar) I("Mostrar la barra de Windows un momento", Taskbar.Peek); m.Items.Add("-");
         var spaces = new System.Windows.Forms.ToolStripMenuItem("Espacio de trabajo"); foreach (var w in Settings.Workspaces) { var i = new System.Windows.Forms.ToolStripMenuItem(w.Name, null, (_, _) => SwitchWorkspace(w.Name)) { Checked = w.Name == Settings.ActiveWorkspace }; spaces.DropDownItems.Add(i); } m.Items.Add(spaces);
-        I("Ajustes", () => ShowSettings()); I("Buscar actualización", () => ShowSettings("Actualizar")); m.Items.Add("-"); I("Salir", Quit);
+        I("Ajustes", () => ShowSettings()); I("Reparar el escritorio", Repair); I("Buscar actualización", () => ShowSettings("Actualizar")); m.Items.Add("-"); I("Salir", Quit);
         var old = tray.ContextMenuStrip; tray.ContextMenuStrip = m; old?.Dispose();
     }
 

@@ -3,15 +3,18 @@ using Nova.Core;
 
 namespace Nova.App.Shell;
 
-enum WinAction { Pass, Swallow, Menu, Center, Notices }
+enum WinAction { Pass, Swallow, Menu, Center, Notices, /// <summary>Icono del dock: Slot es el primero, Slot + 1 el segundo…</summary>
+    Slot = 100 }
 
-/// <summary>Decide qué hacer con cada pulsación. Solo «Windows» suelta, Windows+A y, si NOVA muestra las notificaciones, Windows+N son suyas; el resto de combinaciones sigue igual.</summary>
+/// <summary>Decide qué hacer con cada pulsación. Solo «Windows» suelta, Windows+A, Windows+N si NOVA muestra las notificaciones y Windows+1…9 si el dock sustituye a la barra son suyas; el resto de combinaciones sigue igual.</summary>
 sealed class WinKeyState
 {
     /// <summary>Windows+N es de NOVA. Lo lee el hilo del teclado.</summary>
     public static volatile bool TakesN;
-    bool held, alone; int masked; uint last;
-    static WinAction Own(int vk) => vk switch { 0x41 => WinAction.Center, 0x4E when TakesN => WinAction.Notices, _ => WinAction.Pass };
+    /// <summary>Windows+1…9 van al dock: la barra de Windows está oculta y abriría sus propios iconos.</summary>
+    public static volatile bool TakesDigits;
+    bool held, alone, ours; int masked; uint last;
+    static WinAction Own(int vk) => vk switch { 0x41 => WinAction.Center, 0x4E when TakesN => WinAction.Notices, >= 0x31 and <= 0x39 when TakesDigits => WinAction.Slot + (vk - 0x31), _ => WinAction.Pass };
 
     public WinAction OnKey(int vk, bool down, uint time, bool otherModifiers = false)
     {
@@ -19,14 +22,15 @@ sealed class WinKeyState
         {
             if (!down) { bool wasHeld = held; held = false; return wasHeld && alone ? WinAction.Menu : WinAction.Pass; }
             // Tras bloquear el equipo Windows no avisa de que se soltó: un hueco largo es una pulsación nueva.
-            if (!held || time - last > 1000) { held = true; alone = !otherModifiers; masked = 0; }
+            if (!held || time - last > 1000) { held = true; alone = !otherModifiers; ours = false; masked = 0; }
             last = time;
             return WinAction.Pass;
         }
-        if (vk == masked && (held || !down)) { if (!down && !held) masked = 0; return WinAction.Swallow; }
+        if (vk == masked && (held || !down)) { if (!down) masked = 0; return WinAction.Swallow; }
         if (!held || !down) return WinAction.Pass;
-        if (alone && Own(vk) is var own and not WinAction.Pass) { alone = false; masked = vk; return own; }
-        alone = false;
+        // Sin soltar Windows se puede repetir: Win+1, 1, 1 recorre las ventanas de la primera aplicación.
+        if ((alone || ours) && Own(vk) is var own and not WinAction.Pass) { alone = false; ours = true; masked = vk; return own; }
+        alone = ours = false;
         return WinAction.Pass;
     }
 }
@@ -45,6 +49,7 @@ static class WinKey
     [DllImport("user32.dll")] static extern int GetMessage(out MSG m, nint h, uint min, uint max);
     [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint msg, nint w, nint l);
     [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
+    [DllImport("user32.dll")] static extern nint SetTimer(nint h, nint id, uint ms, nint proc);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern nint GetModuleHandle(string? name);
 
@@ -72,8 +77,10 @@ static class WinKey
         {
             thread = GetCurrentThreadId();
             hook = SetWindowsHookEx(13, mine, GetModuleHandle(null), 0);
-            if (hook == 0) { Log.Info($"Tecla Windows no disponible: {Marshal.GetLastWin32Error()}"); return; }
-            while (GetMessage(out _, 0, 0, 0) > 0) { }
+            if (hook == 0) Log.Info($"Tecla Windows no disponible: {Marshal.GetLastWin32Error()}");
+            // Windows quita la escucha sin avisar si el equipo va muy cargado o al volver de suspensión, y volvería a salir su menú Inicio: se renueva cada poco.
+            SetTimer(0, 0, 20_000, 0);
+            while (GetMessage(out var m, 0, 0, 0) > 0) if (m.msg == 0x113 && SetWindowsHookEx(13, mine, GetModuleHandle(null), 0) is var fresh and not 0) { UnhookWindowsHookEx(hook); hook = fresh; }
             UnhookWindowsHookEx(hook); GC.KeepAlive(mine);
         }) { IsBackground = true, Name = "NOVA tecla Windows", Priority = ThreadPriority.Highest };
         t.Start();

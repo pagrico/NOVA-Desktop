@@ -114,6 +114,7 @@ public sealed class SettingsWindow : NovaWindow
     UIElement DesktopPage() => Page("Escritorio", "Todo lo que cambia aquí se puede deshacer. NOVA guarda cómo estaba tu escritorio antes de tocarlo.",
         Toggle("Ocultar los iconos del escritorio", "Tus archivos siguen en la carpeta Escritorio; solo dejan de verse.", L.HideDesktopIcons, v => L.HideDesktopIcons = v),
         Toggle("Sustituir la barra de Windows", "Solo se ve el dock de NOVA. La barra vuelve al cerrar NOVA, y puedes verla un momento con clic derecho en el botón del menú.", S.ReplaceTaskbar, v => { S.ReplaceTaskbar = v; if (v) L.Dock.Enabled = true; Dispatcher.BeginInvoke(Refresh); }),
+        ActionRow("Reparar el escritorio", "Si el dock, los widgets o la tecla Windows no responden, los vuelve a montar sin cambiar nada tuyo.", "Reparar", App.Repair),
         S.ReplaceTaskbar && L.Dock.Enabled ? new Grid() : Toggle("Ocultar la barra de tareas automáticamente", "Aparece al llevar el ratón al borde. Combina bien con el dock.", L.AutoHideTaskbar, v => L.AutoHideTaskbar = v),
         Toggle("Tecla Windows para el menú de NOVA", "Windows+A abre el centro de control. Las demás combinaciones siguen igual y Ctrl+Esc abre el Inicio de Windows.", S.WinKeyMenu, v => S.WinKeyMenu = v),
         ActionRow("Ordenar los archivos del escritorio", "Los agrupa en carpetas por tipo. Primero verás qué se mueve y después podrás deshacerlo.", "Ordenar…", () => new Tools.OrganizeWindow(this, KnownFolders.All[0].Path).ShowDialog()),
@@ -211,7 +212,8 @@ public sealed class SettingsWindow : NovaWindow
         return Page("Dock", "Arrastra aplicaciones, carpetas o archivos encima para añadirlos. Arrastra dentro para reordenar.",
             Toggle("Mostrar el dock", null, d.Enabled, v => d.Enabled = v),
             Choice("Posición", null, [("Abajo", DockEdge.Bottom), ("Arriba", DockEdge.Top), ("Izquierda", DockEdge.Left), ("Derecha", DockEdge.Right)], d.Edge, v => d.Edge = v),
-            screens.Count > 1 ? Choice("Monitor", "Si se desconecta, el dock pasa al principal hasta que vuelva.", [.. screens.Select((s, i) => ($"{i + 1} · {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (principal)" : "")}", s.Key))], d.Screen, v => d.Screen = v) : new Grid(),
+            screens.Count > 1 ? Toggle("En todos los monitores", "Un dock en cada uno, como la barra de Windows.", d.AllScreens, v => { d.AllScreens = v; Dispatcher.BeginInvoke(Refresh); }) : new Grid(),
+            screens.Count > 1 && !d.AllScreens ? Choice("Monitor", "Si se desconecta, el dock pasa al principal hasta que vuelva.", [.. screens.Select((s, i) => ($"{i + 1} · {s.Bounds.Width} × {s.Bounds.Height}{(s.Primary ? " (principal)" : "")}", s.Key))], d.Screen, v => d.Screen = v) : new Grid(),
             Choice("Ocultar", "Inteligente: se aparta solo cuando una ventana lo tapa.", [("Nunca", DockHide.Never), ("Inteligente", DockHide.Smart), ("Siempre", DockHide.Always)], d.Hide, v => d.Hide = v),
             Range("Tamaño de los iconos", null, 28, 84, d.IconSize, v => $"{v:0} px", v => d.IconSize = v, 2),
             Range("Ampliación al pasar el ratón", null, 1, 2, d.Magnify, v => $"{v:0.00}×", v => d.Magnify = Math.Round(v, 2), 0.05),
@@ -314,6 +316,8 @@ public sealed class SettingsWindow : NovaWindow
         Toggle("Mostrar extensiones", null, S.Files.ShowExtensions, v => S.Files.ShowExtensions = v, false),
         Toggle("Mostrar archivos ocultos", null, S.Files.ShowHidden, v => S.Files.ShowHidden = v, false),
         Toggle("Recuperar las pestañas al abrir", null, S.Files.RestoreSession, v => S.Files.RestoreSession = v, false),
+        Toggle("Recordar la vista y el orden de cada carpeta", "Lo que cambies en una carpeta se queda en ella. Al apagarlo se olvida lo guardado.", S.Files.RememberLooks, v => { S.Files.RememberLooks = v; if (!v) S.Files.Looks.Clear(); }, false),
+        Toggle("Calcular el tamaño de las carpetas", "En las vistas de detalles y compacta. Lee el disco en segundo plano; en carpetas muy grandes tarda.", S.Files.FolderSizes, v => S.Files.FolderSizes = v, false),
         ActionRow("Borrar recientes y búsquedas", "Vacía la lista de la pantalla de inicio.", "Borrar", () => { S.Files.Recent.Clear(); S.Files.Searches.Clear(); Apply(false); }));
 
     UIElement QuickPage()
@@ -389,6 +393,7 @@ public sealed class SettingsWindow : NovaWindow
             Toggle("Campana en el dock", "Dice cuántas hay sin ver.", n.Bell, v => n.Bell = v),
             Head("No molestar"),
             Toggle("No molestar", "Llegan al historial sin salir en pantalla.", n.Quiet, v => n.Quiet = v, false),
+            Toggle("No interrumpir a pantalla completa", "Mientras juegas o ves un vídeo, van directos al historial.", n.QuietFullscreen, v => n.QuietFullscreen = v, false),
             Toggle("Horas tranquilas", "Lo mismo, cada día a las horas que elijas.", n.QuietHours, v => { n.QuietHours = v; Dispatcher.BeginInvoke(Refresh); }, false),
             n.QuietHours ? Range("Desde", null, 0, 23, n.QuietFrom, v => $"{v:0}:00", v => n.QuietFrom = (int)v, desktop: false) : new Grid(),
             n.QuietHours ? Range("Hasta", null, 0, 23, n.QuietTo, v => $"{v:0}:00", v => n.QuietTo = (int)v, desktop: false) : new Grid(),

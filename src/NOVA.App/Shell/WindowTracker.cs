@@ -112,7 +112,7 @@ static class WindowTracker
     public static void Focus(nint h)
     {
         if (Native.IsIconic(h)) Resize(h, 9, 0xF120);
-        Native.SetForegroundWindow(h);
+        WinKey.BringToFront(h); // con Windows+1…9 NOVA no ha recibido ningún clic y Windows no le dejaría
     }
 
     /// <summary>Windows no deja tocar así las ventanas de un programa abierto como administrador (el Administrador de tareas, por ejemplo), pero sí pedirles lo mismo que su botón.</summary>
@@ -134,8 +134,22 @@ static class WindowTracker
     /// <summary>Un juego o vídeo a pantalla completa en ese monitor.</summary>
     public static bool IsFullscreen(nint h, System.Drawing.Rectangle monitor)
     {
-        if (h == 0 || IsDesktop(h) || !Native.GetWindowRect(h, out var r)) return false;
-        return r.Left <= monitor.Left && r.Top <= monitor.Top && r.Right >= monitor.Right && r.Bottom >= monitor.Bottom && !IsZoomed(h);
+        if (h == 0 || IsDesktop(h) || !Solid(h) || !Native.GetWindowRect(h, out var r)) return false;
+        return FillsScreen(System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), monitor, IsZoomed(h), (Native.GetWindowLongPtr(h, -16) & 0xC40000) == 0xC40000 && Native.ClassName(h) != "ApplicationFrameWindow");
+    }
+    /// <param name="framed">Conserva título y bordes para cambiarla de tamaño: ocupa todo porque la barra está oculta, pero no está a pantalla completa. Los programas los quitan al pasar a ella.</param>
+    internal static bool FillsScreen(System.Drawing.Rectangle window, System.Drawing.Rectangle monitor, bool zoomed, bool framed) => !zoomed && window.Contains(monitor) && (!framed || window.Top < monitor.Top);
+
+    /// <summary>Se ve de verdad. La ventana activa puede ser invisible, estar suspendida o ser la capa transparente de una grabadora.</summary>
+    static bool Solid(nint h) => Native.IsWindowVisible(h) && !Native.IsIconic(h) && (Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE) & (0x20 | Native.WS_EX_NOACTIVATE)) == 0 && (Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) != 0 || cloaked == 0);
+
+    /// <summary>La ventana que manda en un monitor: la activa si está en él o, si no, la que esté más arriba.</summary>
+    /// <returns>0 si no hay ninguna.</returns>
+    public static nint TopOn(System.Drawing.Rectangle monitor, nint front)
+    {
+        bool Here(nint h) => Native.GetWindowRect(h, out var r) && monitor.Contains(r.Left + r.Width / 2, r.Top + r.Height / 2);
+        if (front != 0 && !IsDesktop(front) && Solid(front) && Here(front)) return front;
+        nint found = 0; Native.EnumWindows((h, _) => { if (!IsAppWindow(h) || !Solid(h) || !Here(h)) return true; found = h; return false; }, 0); return found;
     }
     [DllImport("user32.dll")] public static extern bool IsZoomed(nint h);
     public static bool IsDesktop(nint h) => Native.ClassName(h) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";

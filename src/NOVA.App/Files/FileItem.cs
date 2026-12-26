@@ -23,7 +23,12 @@ public sealed class FileItem(FileEntry entry, FolderContext context) : INotifyPr
     public bool IsFolder => Entry.IsDirectory;
     public string FullName => Entry.Name;
     public string Name => IsFolder || context.ShowExtensions ? Entry.Name : System.IO.Path.GetFileNameWithoutExtension(Entry.Name) is { Length: > 0 } n ? n : Entry.Name;
-    public string Size => Format.Size(Entry.Size);
+    public string Size => Format.Size(Bytes);
+    long? measured;
+    /// <summary>Tamaño del archivo, o el de la carpeta si ya se ha calculado; negativo si no se sabe.</summary>
+    public long Bytes => measured ?? Entry.Size;
+    public bool Measured => measured is not null;
+    public void Measure(long bytes) { measured = bytes; Raise(nameof(Size)); }
     public string Packed => Entry.PackedSize < 0 ? "" : Format.Size(Entry.PackedSize);
     public string Ratio => Entry.PackedSize < 0 || Entry.Size <= 0 ? "" : $"{Math.Max(0, 100 - 100.0 * Entry.PackedSize / Entry.Size):0} %";
     public string Date => Entry.Modified.Year < 1981 ? "" : Entry.Modified.ToString("dd/MM/yyyy HH:mm");

@@ -89,6 +89,14 @@ public class WinKeyTests
 
 public class GuardTests
 {
+    [Fact]
+    public void Startup_task_is_valid_with_any_path()
+    {
+        var x = System.Xml.Linq.XDocument.Parse(DesktopShell.StartupTask(@"C:\Tom & Jerry <1>\NOVA.exe", "S-1-5-21")); string V(string n) => x.Descendants().First(e => e.Name.LocalName == n).Value;
+        Assert.Equal((@"C:\Tom & Jerry <1>\NOVA.exe", "--background", "PT0S", "LeastPrivilege"), (V("Command"), V("Arguments"), V("ExecutionTimeLimit"), V("RunLevel")));
+        Assert.DoesNotContain(x.Descendants(), e => e.Name.LocalName == "Delay");
+    }
+
     [Theory, InlineData(0, false), InlineData(1, false), InlineData(-1, false), InlineData(unchecked((int)0xC000013A), false), InlineData(unchecked((int)0xC0000005), true), InlineData(unchecked((int)0xE0434352), true)]
     public void Only_a_failure_reopens_nova(int code, bool reopen) => Assert.Equal(reopen, Taskbar.Crashed(code));
 }

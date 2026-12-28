@@ -118,7 +118,7 @@ public sealed class SettingsWindow : NovaWindow
         S.ReplaceTaskbar && L.Dock.Enabled ? new Grid() : Toggle("Ocultar la barra de tareas automáticamente", "Aparece al llevar el ratón al borde. Combina bien con el dock.", L.AutoHideTaskbar, v => L.AutoHideTaskbar = v),
         Toggle("Tecla Windows para el menú de NOVA", "Windows+A abre el centro de control. Las demás combinaciones siguen igual y Ctrl+Esc abre el Inicio de Windows.", S.WinKeyMenu, v => S.WinKeyMenu = v),
         ActionRow("Ordenar los archivos del escritorio", "Los agrupa en carpetas por tipo. Primero verás qué se mueve y después podrás deshacerlo.", "Ordenar…", () => new Tools.OrganizeWindow(this, KnownFolders.All[0].Path).ShowDialog()),
-        Toggle("Iniciar NOVA con Windows", "Arranca en segundo plano, sin abrir ventanas.", S.StartWithWindows, v => { S.StartWithWindows = v; DesktopShell.SetStartup(v); }, false),
+        Toggle("Iniciar NOVA con Windows", "Arranca de los primeros y con prioridad, sin abrir ventanas.", S.StartWithWindows, v => { S.StartWithWindows = v; DesktopShell.SetStartup(v); }, false),
         Toggle("Animaciones", "Breves y solo mientras interactúas.", S.Animations, v => S.Animations = v, false),
         ActionRow("Volver a mi escritorio original", "Recupera fondo, iconos y barra de tareas, y apaga dock y widgets.", "Restaurar", () => { if (Dialogs.Confirm(this, "Restaurar escritorio", "Volverás al fondo, los iconos y la barra de tareas que tenías antes de NOVA. Tus espacios guardados no se borran.", "Restaurar")) { App.RestoreOriginal(); Refresh(); } }));
 

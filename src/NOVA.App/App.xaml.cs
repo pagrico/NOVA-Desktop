@@ -49,11 +49,30 @@ public partial class App : Application
         if (Settings.FirstRun) new WelcomeWindow().Show();
         else
         {
-            ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper);
+            StartDesktop();
             OpenArgument(Arguments.FirstOrDefault() ?? "");
         }
+        Later(10, () => _ = Task.Run(() =>
+        {
+            using (var me = System.Diagnostics.Process.GetCurrentProcess()) if (me.PriorityClass == System.Diagnostics.ProcessPriorityClass.AboveNormal) me.PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal;
+            if (Settings.StartWithWindows && !Settings.FirstRun) DesktopShell.UpgradeStartup();
+        }));
         Later(4, () => { (center ??= new()).Refresh(); _ = Quick.Index.RefreshAsync(); _ = Updates.CheckQuietlyAsync(); });
         var daily = new DispatcherTimer(TimeSpan.FromHours(24), DispatcherPriority.Background, (_, _) => _ = Updates.CheckQuietlyAsync(), Dispatcher); daily.Start();
+    }
+
+    /// <summary>Con el Explorador ya en marcha es inmediato; recién iniciada la sesión, en cuanto aparecen su barra y su fondo.</summary>
+    async void StartDesktop()
+    {
+        bool waited = !DesktopShell.Ready; for (int i = 0; i < 400 && !DesktopShell.Ready; i++) await Task.Delay(50);
+        ApplyDesktop(); _ = Wallpapers.ApplyAsync(Settings.Look.Wallpaper);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            using var me = System.Diagnostics.Process.GetCurrentProcess(); var all = System.Diagnostics.Process.GetProcessesByName("explorer"); var now = DateTime.Now;
+            try { Log.Info($"Escritorio listo {(now - me.StartTime).TotalSeconds:0.0} s después de abrirse{(waited ? ", esperando a Windows" : "")}; el Explorador lleva {all.Where(p => p.SessionId == me.SessionId).Select(p => (now - p.StartTime).TotalSeconds).DefaultIfEmpty().Max():0.0} s"); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            finally { foreach (var p in all) p.Dispose(); }
+        });
     }
 
     static void Later(double seconds, Action action) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (_, _) => { t.Stop(); action(); }; t.Start(); }

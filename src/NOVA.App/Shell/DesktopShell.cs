@@ -88,10 +88,56 @@ static class DesktopShell
         s.OriginalWallpapers = null;
     }
 
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    /// <summary>Al iniciar sesión el Explorador tarda un poco en crear la barra y el fondo; antes no hay nada que ocultar ni donde colocarse.</summary>
+    public static bool Ready => Native.FindWindow("Shell_TrayWnd", null) != 0 && IconHost() != 0;
+
+    // ---------- Arranque con Windows ----------
+
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    static readonly string startup = "NOVA Desktop" + (Environment.GetEnvironmentVariable("NOVA_DATA") is null ? "" : " (prueba)"); // las pruebas no tocan el arranque de verdad
+
+    /// <summary>Con una tarea de inicio de sesión: la clave Run abre los programas en fila y con retraso (medido: 32 s con veinte). No pide administrador.</summary>
     public static void SetStartup(bool on)
     {
+        bool task = false;
+        try
+        {
+            dynamic folder = Tasks();
+            if (on) { using var me = System.Security.Principal.WindowsIdentity.GetCurrent(); folder.RegisterTask(startup, StartupTask(Environment.ProcessPath!, me.User!.Value), 6, null, null, 3, null); task = true; }
+            else if (HasTask(folder)) folder.DeleteTask(startup, 0);
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or IOException) { Log.Error("Tarea de inicio", ex); }
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) key.SetValue("NOVA Desktop", $"\"{Environment.ProcessPath}\" --background"); else key.DeleteValue("NOVA Desktop", false);
+        if (on && !task) key.SetValue(startup, $"\"{Environment.ProcessPath}\" --background"); else key.DeleteValue(startup, false);
+    }
+
+    /// <summary>Pasa a la tarea a quien venía arrancando con la clave Run, salvo que la haya desactivado en el Administrador de tareas.</summary>
+    public static void UpgradeStartup()
+    {
+        try
+        {
+            if (HasTask(Tasks())) return;
+            using var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey); if (approved?.GetValue(startup) is byte[] { Length: > 0 } state && (state[0] & 1) != 0) return;
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or IOException) { Log.Error("Tarea de inicio", ex); return; }
+        SetStartup(true); Log.Info("NOVA arranca ahora con una tarea de inicio de sesión");
+    }
+
+    static dynamic Tasks() { dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!; service.Connect(); return service.GetFolder("\\"); }
+    static bool HasTask(dynamic folder) { foreach (dynamic t in folder.GetTasks(0)) if (t.Name == startup) return true; return false; }
+
+    /// <summary>Sin retraso, sin límite de tiempo, también con batería, y con prioridad 2 (por encima de lo normal), que NOVA devuelve en cuanto ha arrancado.</summary>
+    internal static string StartupTask(string exe, string user)
+    {
+        user = System.Security.SecurityElement.Escape(user);
+        return $"""
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <RegistrationInfo><Description>Abre NOVA Desktop al iniciar sesión. Se quita en Ajustes → Escritorio.</Description></RegistrationInfo>
+              <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+              <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+              <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>2</Priority></Settings>
+              <Actions Context="Author"><Exec><Command>{System.Security.SecurityElement.Escape(exe)}</Command><Arguments>--background</Arguments></Exec></Actions>
+            </Task>
+            """;
     }
 }
